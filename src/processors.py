@@ -96,7 +96,9 @@ def is_non_news_item(title: str, url: str = "", content: str = "") -> bool:
     from urllib.parse import unquote, urlsplit
     segments = [re.sub(r"[-_]+", " ", x).strip() for x in unquote(urlsplit(url).path).casefold().split("/") if x]
     blocked = {"car", "cars", "automobile", "auto", "mobile", "mobiles", "phone", "phones", "horoscope", "fortune", "entertainment", "classifieds", "shop", "store", "خودرو", "خودروها", "گوشی", "موبایل", "تلفن همراه", "فال", "سرگرمی", "آگهی", "نیازمندی", "فروشگاه"}
-    return any(segment in blocked for segment in segments)
+    # Do not discard actual reports merely because they live in a car/mobile
+    # section; only reject the category landing URL itself.
+    return bool(segments and segments[-1] in blocked)
 
 
 def duplicate_similarity(a: dict, b: dict) -> float:
