@@ -29,6 +29,7 @@ Add these repository secrets before enabling actual collection:
 - `CF_ACCOUNT_ID`
 - `CF_D1_DATABASE_ID`
 - `CF_D1_API_TOKEN` (D1 read/write permissions)
+- `CF_API_TOKEN` (Cloudflare Workers deployment permission; used only by the manual deploy workflow)
 
 The scheduled workflow runs every five minutes. It is not a real-time guarantee. With no enabled endpoints or missing D1 secrets, collection safely skips.
 
