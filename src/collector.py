@@ -263,6 +263,23 @@ def parse_public_html(data: bytes, source: dict) -> list[dict]:
     parser.feed(data.decode("utf-8", errors="replace"))
     output = []
     seen = set()
+
+    # Eitaa public channel pages expose individual posts at /<channel>/<numeric-post-id>.
+    # The public HTML adapter is best-effort: it records post links and visible text,
+    # but does not bypass login, download protected media, or execute page JavaScript.
+    channel_path = urllib.parse.urlsplit(source["url"]).path.rstrip("/")
+    if source.get("adapter") == "eitaa-public":
+        for link in parser.links:
+            absolute = urllib.parse.urljoin(source["url"], link["href"])
+            path = urllib.parse.urlsplit(absolute).path.rstrip("/")
+            tail = path[len(channel_path):].strip("/") if path.startswith(channel_path + "/") else ""
+            title = clean_text(link.get("text") or link.get("title") or "")
+            if tail.isdigit() and title and absolute not in seen:
+                item = item_from_parts(source, title, absolute, title)
+                if item:
+                    output.append(item)
+                    seen.add(absolute)
+
     for article in parser.articles:
         text = clean_text(" ".join(article["text"]))
         for link in article["links"]:
