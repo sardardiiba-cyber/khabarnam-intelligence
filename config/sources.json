@@ -24,8 +24,16 @@
     ],
     "excluded_names": [
       "BBC",
-      "BBC Persian"
-    ]
+      "BBC Persian",
+      "BBC فارسی",
+      "ایران اینترنشنال",
+      "من‌وتو",
+      "صدای آمریکا"
+    ],
+    "allowed_source_country": "IR",
+    "allow_persian_language_media_outside_iran": false,
+    "exclude_all_persian_news_media_outside_iran": true,
+    "source_country_must_be_verified_before_activation": true
   },
   "sources": [
     {
@@ -247,9 +255,9 @@
       "kind": "messenger-channel",
       "platform": "eitaa",
       "category": "messenger-news",
-      "status": "enabled-pending-live-collector-verification",
+      "status": "pending-live-collector-verification",
       "url": "https://eitaa.com/irane_bidar",
-      "enabled": true,
+      "enabled": false,
       "adapter": "eitaa-public"
     },
     {
@@ -258,9 +266,9 @@
       "kind": "messenger-channel",
       "platform": "eitaa",
       "category": "messenger-news",
-      "status": "enabled-pending-live-collector-verification",
+      "status": "pending-live-collector-verification",
       "url": "https://eitaa.com/bidariymelat",
-      "enabled": true,
+      "enabled": false,
       "adapter": "eitaa-public"
     },
     {
