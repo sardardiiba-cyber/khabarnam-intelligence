@@ -6,6 +6,7 @@ on:
     paths:
       - 'config/sources.json'
       - 'src/collector.py'
+      - '.github/workflows/collect.yml'
   workflow_dispatch:
   schedule:
     - cron: "*/5 * * * *"
