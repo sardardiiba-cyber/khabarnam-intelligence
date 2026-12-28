@@ -1,6 +1,17 @@
 name: Deploy intelligence service
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'service/**'
+      - 'admin/**'
+      - 'messenger/**'
+      - 'wrangler.toml'
+      - 'migrations/**'
+      - 'schema/**'
+      - 'scripts/migrate_d1.py'
+      - '.github/workflows/deploy-service.yml'
   workflow_dispatch:
 
 permissions:
