@@ -1,12 +1,12 @@
 # Telegram channel intake (optional adapter)
 
-This is a separate Cloudflare Worker endpoint. It does not change or deploy the Khabarnam PWA Worker.
+The webhook is mounted at `/webhooks/telegram` in the separate Khabarnam Intelligence service Worker (`service/worker.js`). It does not change or deploy the Khabarnam PWA Worker.
 
 ## Requirements
 
 - A Telegram bot token stored only as a secret in the deployment environment.
 - Add the bot to each channel it should read. Telegram bots receive channel posts from channels where they are members.
-- Bind the same Cloudflare D1 database as `DB`.
+- Bind the Khabarnam Intelligence Cloudflare D1 database as `DB` in `wrangler.toml`.
 - Set Worker secret `TELEGRAM_WEBHOOK_SECRET` to a random high-entropy value.
 - Apply `migrations/0003_messenger_updates.sql`.
 
