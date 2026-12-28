@@ -137,6 +137,47 @@ def main() -> int:
         "editorial_queue", "id, cluster_id, confidence, notes, created_at, updated_at, status",
         queue_rows, "(?, ?, ?, ?, ?, ?, 'pending')", 15,
     )
+    # Auto-publish only technically complete records with traceable original sources.
+    # This is not an editorial or political judgement.
+    auto_rows = []
+    auto_queue_ids = []
+    auto_cluster_ids = []
+    for group in clusters:
+        if not group:
+            continue
+        valid = all(
+            bool((x.get("title") or "").strip()) and len((x.get("title") or "").strip()) >= 8
+            and len((x.get("content") or "").strip()) >= 30
+            and (x.get("canonical_url") or "").startswith(("http://", "https://"))
+            and bool((x.get("source_name") or "").strip())
+            for x in group
+        )
+        if not valid:
+            continue
+        editorial = editorial_record(group)
+        urls = [{"name": x["source_name"], "url": x["canonical_url"]} for x in group]
+        names = sorted({x["source_name"] for x in group})
+        published_at = editorial["published_at"] or utc_now()
+        first_seen = min((x.get("fetched_at") or published_at) for x in group)
+        feed_id = hashlib.sha256(("published|" + "|".join(sorted(x["id"] for x in group))).encode()).hexdigest()[:32]
+        auto_rows.append([
+            feed_id, hashlib.sha256("|".join(sorted(x["id"] for x in group)).encode()).hexdigest()[:32],
+            editorial["title"], editorial["summary"], editorial["body"],
+            json.dumps(names, ensure_ascii=False), published_at, first_seen,
+            editorial["importance"], json.dumps(urls, ensure_ascii=False),
+        ])
+        auto_queue_ids.append(hashlib.sha256(("queue|" + hashlib.sha256("|".join(sorted(x["id"] for x in group)).encode()).hexdigest()[:32]).encode()).hexdigest()[:32])
+        auto_cluster_ids.append(hashlib.sha256("|".join(sorted(x["id"] for x in group)).encode()).hexdigest()[:32])
+
+    auto_published = insert_multi(
+        "published_feed",
+        "id, cluster_id, title, summary, body, source_names, published_at, first_seen_at, importance, source_urls",
+        auto_rows, "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", 8,
+    )
+    for queue_id, cluster_id in zip(auto_queue_ids, auto_cluster_ids):
+        query("UPDATE editorial_queue SET status='published', updated_at=? WHERE id=? AND status='pending'", [utc_now(), queue_id])
+        query("UPDATE story_clusters SET status='published', updated_at=? WHERE id=?", [utc_now(), cluster_id])
+
     pending_result = query("SELECT COUNT(*) AS count FROM editorial_queue WHERE status='pending'")
     pending_rows = (pending_result.get("result") or [{}])[0].get("results") or []
     pending_queue_total = int(pending_rows[0].get("count") or 0) if pending_rows else 0
@@ -145,7 +186,7 @@ def main() -> int:
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count,
         inserted_count, error_count, details) VALUES (?, ?, ?, ?, ?, ?, 0, ?)""",
         [run_id, started, utc_now(), "editorial-prepared", len(result_rows), processed,
-         json.dumps({"clusters": len(clusters), "published_automatically": False, "excluded_non_news": len(excluded_rows)})],
+         json.dumps({"clusters": len(clusters), "published_automatically": True, "auto_published": auto_published, "excluded_non_news": len(excluded_rows)})],
     )
     print(json.dumps({"run_id": run_id, "raw_items": len(result_rows),
                       "clusters_created_or_confirmed": len(clusters),
@@ -153,7 +194,7 @@ def main() -> int:
                       "story_links_inserted": links_inserted,
                       "queue_items_inserted": queue_inserted,
                       "pending_queue_total": pending_queue_total,
-                      "items_linked": processed, "auto_published": 0, "excluded_non_news": len(excluded_rows)}, ensure_ascii=False))
+                      "items_linked": processed, "auto_published": auto_published, "excluded_non_news": len(excluded_rows)}, ensure_ascii=False))
     return 0
 
 
