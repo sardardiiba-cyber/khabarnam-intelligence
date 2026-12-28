@@ -35,6 +35,22 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["canonical_url"], "https://eitaa.com/demo_channel/12345")
 
+    def test_source_activation_requires_verified_iran_country(self):
+        base = {"enabled": True, "url": "https://example.ir/feed", "kind": "publisher",
+                "country_code": "IR", "country_verified": True}
+        self.assertTrue(collector.source_is_collectable(base))
+        self.assertFalse(collector.source_is_collectable({**base, "country_verified": False}))
+        self.assertFalse(collector.source_is_collectable({**base, "country_code": "DE"}))
+
+    def test_messenger_platform_is_not_automatically_collected(self):
+        base = {"enabled": True, "url": "https://example.ir/channel", "country_code": "IR",
+                "country_verified": True, "kind": "messenger-platform"}
+        self.assertFalse(collector.source_is_collectable(base))
+        self.assertFalse(collector.source_is_collectable({**base, "kind": "messenger-channel",
+                                                          "user_selected": False}))
+        self.assertTrue(collector.source_is_collectable({**base, "kind": "messenger-channel",
+                                                         "user_selected": True}))
+
     def test_bbc_domain_filter(self):
         source = {"id": "x", "name": "x", "url": "https://example.com"}
         self.assertIsNone(collector.item_from_parts(source, "title", "https://www.bbc.com/news/a"))
@@ -42,6 +58,8 @@ class CollectorTests(unittest.TestCase):
     def test_registry_is_open_and_has_user_eitaa_channels(self):
         config = json.loads((Path(__file__).parents[1] / "config" / "sources.json").read_text())
         self.assertGreater(len(config["sources"]), 18)
+        self.assertTrue(config["policies"]["source_registry_is_open_ended"])
+        self.assertTrue(config["policies"]["messenger_channels_require_user_selection"])
         urls = {x["url"] for x in config["sources"]}
         self.assertIn("https://eitaa.com/irane_bidar", urls)
         self.assertIn("https://eitaa.com/bidariymelat", urls)
