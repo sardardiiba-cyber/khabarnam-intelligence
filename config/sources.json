@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "max_items_per_source": 30,
+  "global_concurrency": 4,
+  "per_host_concurrency": 2,
+  "sources": [
+    {
+      "id": "source-01",
+      "name": "روزنامه کیهان",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-02",
+      "name": "مشرق",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-03",
+      "name": "فرهیختگان",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-04",
+      "name": "جوان",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-05",
+      "name": "خراسان",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-06",
+      "name": "فارس",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-07",
+      "name": "تسنیم",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-08",
+      "name": "جهان‌نیوز",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-09",
+      "name": "شرق",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-10",
+      "name": "اعتماد",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-11",
+      "name": "سازندگی",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-12",
+      "name": "آرمان",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-13",
+      "name": "روزنامه ایران",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-14",
+      "name": "خبرگزاری دانشجو",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-15",
+      "name": "صداوسیما",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-16",
+      "name": "باشگاه خبرنگاران جوان",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-17",
+      "name": "خبرفوری",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    },
+    {
+      "id": "source-18",
+      "name": "آخرین خبر",
+      "url": "",
+      "enabled": false,
+      "format": "rss"
+    }
+  ]
+}
