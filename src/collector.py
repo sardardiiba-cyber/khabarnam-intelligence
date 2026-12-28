@@ -82,8 +82,20 @@ def host_semaphore(url: str) -> threading.BoundedSemaphore:
         return _HOST_LOCKS[host]
 
 
+def d1_credentials() -> tuple[str, str, str]:
+    """Read D1 credentials while trimming accidental whitespace/newlines from secrets."""
+    values = tuple(os.environ.get(k, "").strip() for k in
+                   ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN"))
+    if not all(values):
+        raise RuntimeError("D1 credentials are incomplete; check the three GitHub Actions secrets.")
+    account, database, token = values
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", account) or not re.fullmatch(r"[A-Za-z0-9_-]+", database):
+        raise RuntimeError("D1 account/database identifiers contain invalid characters; check secret values.")
+    return account, database, token
+
+
 def d1_query(sql: str, params: list | None = None) -> dict:
-    account, database, token = (os.environ[k] for k in ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN"))
+    account, database, token = d1_credentials()
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
     body = json.dumps({"sql": sql, "params": params or []}).encode()
     request = urllib.request.Request(endpoint, data=body, method="POST", headers={
@@ -366,8 +378,29 @@ def save_item(item: dict) -> int:
     return changed_rows(payload)
 
 
+def source_is_collectable(source: dict) -> bool:
+    """Fail closed: only enabled, verified Iran-based endpoints may be fetched."""
+    policies = CONFIG.get("policies", {})
+    if not source.get("enabled") or not source.get("url"):
+        return False
+    if source.get("country_code") != policies.get("allowed_source_country", "IR"):
+        return False
+    if source.get("country_verified") is not True:
+        return False
+    if source.get("kind") == "messenger-platform":
+        return False
+    if source.get("kind") == "messenger-channel" and source.get("user_selected") is not True:
+        return False
+    return True
+
+
 def main() -> int:
-    active = [s for s in CONFIG.get("sources", []) if s.get("enabled") and s.get("url")]
+    configured = [s for s in CONFIG.get("sources", []) if s.get("enabled") and s.get("url")]
+    active = [s for s in configured if source_is_collectable(s)]
+    rejected = [s for s in configured if not source_is_collectable(s)]
+    if rejected:
+        names = ", ".join(str(s.get("id", "unknown")) for s in rejected)
+        print(f"Skipped sources failing Iran verification or explicit-selection policy: {names}")
     if any("bbc" in urllib.parse.urlsplit(s["url"]).netloc.lower() for s in active):
         print("Blocked source configuration: BBC domains are not permitted.", file=sys.stderr)
         return 3
