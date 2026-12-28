@@ -16,15 +16,11 @@ All entries are disabled until a working endpoint and permitted access method ar
 4. **Editorial queue:** stores candidate stories for review. The engine does not auto-publish unreviewed content.
 5. **Messaging:** optional Telegram channel webhook stores channel posts and edits in a raw inbox. Other messaging adapters are not yet production-ready.
 
-## Database setup
+## Database and deployment
 
-Apply SQL in this order to a new Cloudflare D1 database:
+Create a Cloudflare D1 database, then set the GitHub Actions secrets described below. The idempotent migration runner applies the base schema and missing migrations: `python scripts/migrate_d1.py`.
 
-1. `schema/d1.sql`
-2. `migrations/0002_source_registry_and_media.sql`
-3. `migrations/0003_messenger_updates.sql`
-
-For an existing database, inspect its schema first and apply only missing migrations. Do not blindly re-run ALTER TABLE statements.
+The manual workflow `.github/workflows/deploy-service.yml` deploys the separate API Worker, admin panel and Telegram webhook. It does not deploy or modify the main Khabarnam PWA Worker. The `wrangler.toml` database ID is filled from the GitHub secret during deployment.
 
 ## GitHub Actions secrets
 
@@ -36,9 +32,9 @@ Add these repository secrets before enabling actual collection:
 
 The scheduled workflow runs every five minutes. It is not a real-time guarantee. With no enabled endpoints or missing D1 secrets, collection safely skips.
 
-## Telegram webhook
+## Admin panel and Telegram webhook
 
-See [messenger setup](messenger/README.md). Never commit bot tokens or webhook secrets. The bot must be a member of each channel it should read.
+After deploying the intelligence service, open its root URL for the source-management panel. Configure Worker secrets `ADMIN_API_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in Cloudflare. See [service deployment](service/README.md) and [messenger setup](messenger/README.md). Never commit bot tokens or webhook secrets. The bot must be a member of each channel it should read.
 
 ## Important boundaries
 
