@@ -84,19 +84,18 @@ def host_semaphore(url: str) -> threading.BoundedSemaphore:
 
 def d1_credentials() -> tuple[str, str, str]:
     """Read D1 credentials while trimming accidental whitespace/newlines from secrets."""
-    values = tuple(os.environ.get(k, "").strip() for k in
+    values = tuple("".join(os.environ.get(k, "").split()) for k in
                    ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN"))
     if not all(values):
         raise RuntimeError("D1 credentials are incomplete; check the three GitHub Actions secrets.")
     account, database, token = values
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", account) or not re.fullmatch(r"[A-Za-z0-9_-]+", database):
-        raise RuntimeError("D1 account/database identifiers contain invalid characters; check secret values.")
     return account, database, token
 
 
 def d1_query(sql: str, params: list | None = None) -> dict:
     account, database, token = d1_credentials()
-    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
+    endpoint = (f"https://api.cloudflare.com/client/v4/accounts/{urllib.parse.quote(account, safe='')}"
+                f"/d1/database/{urllib.parse.quote(database, safe='')}/query")
     body = json.dumps({"sql": sql, "params": params or []}).encode()
     request = urllib.request.Request(endpoint, data=body, method="POST", headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": USER_AGENT,
