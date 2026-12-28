@@ -91,7 +91,7 @@ def is_non_news_item(title: str, url: str = "", content: str = "") -> bool:
     exact_categories = {"خودرو", "خودروها", "خودرو و حمل و نقل", "گوشی", "موبایل", "تلفن همراه", "قیمت گوشی", "فال", "فال روزانه", "فال حافظ", "سرگرمی", "آگهی", "نیازمندی", "فروشگاه", "محصولات", "خرید و فروش", "جدول", "آب و هوا"}
     if title_n in {normalize_fa(x) for x in exact_categories}:
         return True
-    if re.match(r"^(?:فال(?: امروز| روزانه| حافظ)?|طالع بینی|horoscope)\\b", title_n, re.I):
+    if re.match(r"^(?:فال(?: امروز| روزانه| حافظ)?|طالع بینی|horoscope)\b", title_n, re.I):
         return True
     from urllib.parse import unquote, urlsplit
     segments = [re.sub(r"[-_]+", " ", x).strip() for x in unquote(urlsplit(url).path).casefold().split("/") if x]
