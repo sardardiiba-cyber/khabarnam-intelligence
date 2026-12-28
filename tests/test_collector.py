@@ -35,6 +35,22 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["canonical_url"], "https://eitaa.com/demo_channel/12345")
 
+    def test_eitaa_channel_bio_is_not_collected_as_post(self):
+        source = {"id":"eitaa-test","name":"Test Eitaa","url":"https://eitaa.com/demo_channel","adapter":"eitaa-public"}
+        page = """<html><head><meta property="og:description" content="بیوی ثابت کانال و توضیحات آن"></head><body>
+        <p>بیوی ثابت کانال و توضیحات آن</p>
+        <a href="/demo_channel/12345">خبر مهم امروز از کانال</a>
+        </body></html>""".encode()
+        items = collector.parse_public_html(page, source)
+        self.assertEqual(len(items), 1)
+        self.assertNotIn("بیوی ثابت کانال", items[0]["content"])
+
+    def test_non_news_category_pages_are_rejected_but_real_auto_news_is_kept(self):
+        source = {"id":"test","name":"Test","url":"https://example.com/feed","adapter":"rss"}
+        self.assertIsNone(collector.item_from_parts(source, "خودرو", "https://example.com/category/car"))
+        self.assertIsNone(collector.item_from_parts(source, "فال امروز", "https://example.com/fortune/today"))
+        self.assertIsNotNone(collector.item_from_parts(source, "افزایش تولید خودرو در کشور", "https://example.com/news/123"))
+
     def test_source_activation_requires_verified_iran_country(self):
         base = {"enabled": True, "url": "https://example.ir/feed", "kind": "publisher",
                 "country_code": "IR", "country_verified": True}
