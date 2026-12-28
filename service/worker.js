@@ -20,7 +20,7 @@ async function feed(request, env) {
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 50)));
   const before = url.searchParams.get("before");
   let stmt = env.DB.prepare(
-    "SELECT id, title, summary, body, source_names, published_at, first_seen_at, importance, revision " +
+    "SELECT id, title, summary, body, source_names, source_urls, published_at, first_seen_at, importance, revision " +
     "FROM published_feed WHERE status='published' " +
     (before ? "AND published_at < ? " : "") +
     "ORDER BY published_at DESC LIMIT ?"
@@ -101,18 +101,19 @@ async function reviewQueueItem(request, env, id, action) {
   const body = results.map(row => row.content || "").sort((a,b) => b.length-a.length)[0] || "";
   const summary = body.slice(0, 420);
   const sourceNames = [...new Set(results.map(row => row.source_name).filter(Boolean))];
+  const sourceUrls = results.map(row => ({ name: row.source_name, url: row.canonical_url })).filter(row => row.name && /^https?:\\/\\//i.test(row.url || ""));
   const publishedAt = results.map(row => row.published_at || row.fetched_at).sort().reverse()[0];
   const firstSeenAt = results.map(row => row.fetched_at).sort()[0];
   const importance = Number(notes.importance || 0.25);
   const feedId = item.cluster_id;
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO published_feed (id, cluster_id, title, summary, body, source_names, published_at, first_seen_at, importance, revision, status) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'published') " +
+      "INSERT INTO published_feed (id, cluster_id, title, summary, body, source_names, source_urls, published_at, first_seen_at, importance, revision, status) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'published') " +
       "ON CONFLICT(id) DO UPDATE SET title=excluded.title, summary=excluded.summary, body=excluded.body, " +
-      "source_names=excluded.source_names, published_at=excluded.published_at, importance=excluded.importance, " +
+      "source_names=excluded.source_names, source_urls=excluded.source_urls, published_at=excluded.published_at, importance=excluded.importance, " +
       "revision=published_feed.revision+1, status='published'"
-    ).bind(feedId, item.cluster_id, title, summary, body, JSON.stringify(sourceNames), publishedAt, firstSeenAt, importance),
+    ).bind(feedId, item.cluster_id, title, summary, body, JSON.stringify(sourceNames), JSON.stringify(sourceUrls), publishedAt, firstSeenAt, importance),
     env.DB.prepare("UPDATE editorial_queue SET status='published', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id),
     env.DB.prepare("UPDATE story_clusters SET status='published', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.cluster_id)
   ]);
