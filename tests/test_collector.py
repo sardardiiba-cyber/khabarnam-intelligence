@@ -28,6 +28,13 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("video.mp4", items[0]["media_json"])
         self.assertIsNotNone(items[0]["published_at"])
 
+    def test_eitaa_public_channel_post_links(self):
+        source = {"id":"eitaa-test","name":"Test Eitaa","url":"https://eitaa.com/demo_channel","adapter":"eitaa-public"}
+        page = b"""<html><body><a href="/demo_channel/12345">\xd8\xae\xd8\xa8\xd8\xb1 \xd8\xa7\xd8\xb2 \xda\xa9\xd8\xa7\xd9\x86\xd8\xa7\xd9\x84</a></body></html>"""
+        items = collector.parse_public_html(page, source)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["canonical_url"], "https://eitaa.com/demo_channel/12345")
+
     def test_bbc_domain_filter(self):
         source = {"id": "x", "name": "x", "url": "https://example.com"}
         self.assertIsNone(collector.item_from_parts(source, "title", "https://www.bbc.com/news/a"))
