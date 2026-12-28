@@ -20,7 +20,7 @@ jobs:
       - name: Validate source registry JSON
         run: python -m json.tool config/sources.json > /dev/null
       - name: Compile Python
-        run: python -m compileall -q src tests
+        run: python -m compileall -q src tests scripts
       - name: Check Telegram Worker JavaScript syntax
         run: node --check messenger/telegram-webhook.js && node --check service/worker.js
       - name: Run unit tests
