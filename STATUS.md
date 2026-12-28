@@ -9,7 +9,9 @@
 - Raw item storage with canonical URL, hash, timestamps, publisher/discovery attribution and media metadata.
 - Deterministic editorial preparation helpers: Persian text normalization, duplicate clustering, source interleaving, importance score, hashtag suggestions and media classification.
 - D1 editorial review queue; no automatic publication.
-- Optional Telegram webhook Worker for channel_post and edited_channel_post updates.
+- Integrated Telegram webhook route for channel_post and edited_channel_post, writing directly into the raw news inbox.
+- Source-management admin API and browser panel, with endpoint-verification gate before activation.
+- Read-only public feed API for already-published items.
 - Unit-test and validation workflow.
 
 ## Still requires configuration or implementation
