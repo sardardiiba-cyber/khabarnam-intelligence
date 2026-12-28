@@ -292,34 +292,66 @@ def parse_feed(xml_data: bytes, source: dict) -> list[dict]:
     return output
 
 
+def is_non_news_item(title: str, url: str, content: str = "") -> bool:
+    """Reject category landing pages and clearly non-news utility/entertainment items."""
+    title_n = re.sub(r"\s+", " ", clean_text(title)).strip(" -:|")
+    title_key = title_n.casefold()
+    category_labels = {
+        "خودرو", "خودروها", "خودرو و حمل و نقل", "گوشی", "موبایل", "تلفن همراه",
+        "قیمت گوشی", "فال", "فال روزانه", "فال حافظ", "سرگرمی", "آگهی", "نیازمندی",
+        "فروشگاه", "محصولات", "خرید و فروش", "جدول", "آب و هوا"
+    }
+    if title_key in category_labels:
+        return True
+    if re.match(r"^(?:فال(?: امروز| روزانه| حافظ)?|طالع بینی|horoscope)\b", title_key, re.I):
+        return True
+    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path).casefold()
+    segments = [re.sub(r"[-_]+", " ", x).strip() for x in path.split("/") if x]
+    blocked_segments = {
+        "car", "cars", "automobile", "auto", "mobile", "mobiles", "phone", "phones",
+        "horoscope", "fortune", "entertainment", "classifieds", "shop", "store",
+        "خودرو", "خودروها", "گوشی", "موبایل", "تلفن همراه", "فال", "سرگرمی",
+        "آگهی", "نیازمندی", "فروشگاه"
+    }
+    if any(segment in blocked_segments for segment in segments):
+        return True
+    return False
+
+
 def parse_public_html(data: bytes, source: dict) -> list[dict]:
     parser = PageExtractor()
     parser.feed(data.decode("utf-8", errors="replace"))
     output = []
     seen = set()
 
-    # Eitaa public channel pages expose individual posts at /<channel>/<numeric-post-id>.
-    # The public HTML adapter is best-effort: it records post links and visible text,
-    # but does not bypass login, download protected media, or execute page JavaScript.
-    channel_path = urllib.parse.urlsplit(source["url"]).path.rstrip("/")
+    # Eitaa channel biography/description is page-level metadata, not a post.
+    # Only links with a numeric post ID are accepted; never fall back to og:description.
     if source.get("adapter") == "eitaa-public":
+        channel_path = urllib.parse.urlsplit(source["url"]).path.rstrip("/")
+        channel_bio = clean_text(parser.meta.get("og:description") or parser.meta.get("description") or "")
         for link in parser.links:
             absolute = urllib.parse.urljoin(source["url"], link["href"])
             path = urllib.parse.urlsplit(absolute).path.rstrip("/")
             tail = path[len(channel_path):].strip("/") if path.startswith(channel_path + "/") else ""
             title = clean_text(link.get("text") or link.get("title") or "")
-            if tail.isdigit() and title and absolute not in seen:
-                item = item_from_parts(source, title, absolute, title)
-                if item:
-                    output.append(item)
-                    seen.add(absolute)
+            if not tail.isdigit() or len(title) < 8 or absolute in seen:
+                continue
+            if channel_bio and (title == channel_bio or channel_bio in title):
+                title = title.replace(channel_bio, "").strip()
+            if not title or is_non_news_item(title, absolute, title):
+                continue
+            item = item_from_parts(source, title, absolute, title)
+            if item:
+                output.append(item)
+                seen.add(absolute)
+        return output[:int(CONFIG.get("max_items_per_source", 50))]
 
     for article in parser.articles:
         text = clean_text(" ".join(article["text"]))
         for link in article["links"]:
-            title = link.get("text") or link.get("title")
+            title = clean_text(link.get("text") or link.get("title") or "")
             url = urllib.parse.urljoin(source["url"], link["href"])
-            if title and url not in seen and len(title) > 12:
+            if title and url not in seen and len(title) > 12 and not is_non_news_item(title, url, text):
                 item = item_from_parts(source, title, url, text)
                 if item:
                     output.append(item)
@@ -328,11 +360,11 @@ def parse_public_html(data: bytes, source: dict) -> list[dict]:
         og_title = parser.meta.get("og:title") or parser.meta.get("twitter:title")
         og_url = parser.meta.get("og:url") or source["url"]
         og_desc = parser.meta.get("og:description") or parser.meta.get("description", "")
-        item = item_from_parts(source, og_title or "", og_url, og_desc)
-        if item:
-            output.append(item)
+        if og_title and not is_non_news_item(og_title, og_url, og_desc):
+            item = item_from_parts(source, og_title, og_url, og_desc)
+            if item:
+                output.append(item)
     return output[:int(CONFIG.get("max_items_per_source", 50))]
-
 
 def fetch_source(source: dict) -> tuple[dict, list[dict], str | None, str]:
     state = get_source_state(source["id"])
