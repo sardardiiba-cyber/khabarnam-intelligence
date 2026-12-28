@@ -26,10 +26,18 @@ def apply_file(path: Path):
         upper = sql.upper()
         if upper.startswith("PRAGMA FOREIGN_KEYS"):
             continue
-        if upper.startswith("ALTER TABLE RAW_ITEMS ADD COLUMN MEDIA_JSON"):
-            columns = {row["name"] for row in query_rows("PRAGMA table_info(raw_items)")}
-            if "media_json" in columns:
-                print(f"SKIP existing column media_json ({path.name})")
+        # Make additive column migrations safe when the base schema or a prior
+        # manual deployment already created the column.
+        import re
+        alter = re.match(
+            r"ALTER\\s+TABLE\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+ADD\\s+COLUMN\\s+([A-Za-z_][A-Za-z0-9_]*)",
+            sql, re.IGNORECASE,
+        )
+        if alter:
+            table, column = alter.groups()
+            columns = {row["name"] for row in query_rows(f"PRAGMA table_info({table})")}
+            if column in columns:
+                print(f"SKIP existing column {table}.{column} ({path.name})")
                 continue
         d1_query(sql)
         applied += 1
