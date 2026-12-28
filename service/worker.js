@@ -25,13 +25,27 @@ async function feed(request, env) {
     (before ? "AND published_at < ? " : "") +
     "ORDER BY published_at DESC LIMIT ?"
   );
-  stmt = before ? stmt.bind(before, limit) : stmt.bind(limit);
+  // Read a wider recent window, then round-robin source buckets for a diverse feed.
+  stmt = before ? stmt.bind(before, Math.min(500, limit * 10)) : stmt.bind(Math.min(500, limit * 10));
   const { results = [] } = await stmt.all();
-  const items = results.map(row => ({
-    ...row,
-    source_names: (() => { try { return JSON.parse(row.source_names || "[]"); } catch { return []; } })()
-  }));
-  const nextCursor = items.length === limit ? items[items.length - 1].published_at : null;
+  const buckets = new Map();
+  for (const row of results) {
+    let names = [];
+    try { names = JSON.parse(row.source_names || "[]"); } catch {}
+    const key = names[0] || "unknown";
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push({ ...row, source_names: names });
+  }
+  const items = [];
+  let lastSource = null;
+  while (items.length < limit && [...buckets.values()].some(queue => queue.length)) {
+    const keys = [...buckets.keys()].filter(key => buckets.get(key).length && key !== lastSource);
+    const candidates = keys.length ? keys : [...buckets.keys()].filter(key => buckets.get(key).length);
+    const key = candidates[0];
+    items.push(buckets.get(key).shift());
+    lastSource = key;
+  }
+  const nextCursor = results.length >= limit && items.length ? items[items.length - 1].published_at : null;
   return json({ ok: true, items, nextCursor, generatedAt: new Date().toISOString() }, 200, {
     "access-control-allow-origin": "*",
     "cache-control": "public, max-age=30, stale-while-revalidate=60"
