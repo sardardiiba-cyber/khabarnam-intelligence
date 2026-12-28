@@ -88,27 +88,34 @@ def main() -> int:
         processed += len(group)
 
     def insert_multi(table: str, columns: str, rows: list[list], row_sql: str, chunk_size: int,
-                     suffix: str = "") -> None:
+                     suffix: str = "") -> int:
+        inserted = 0
         for offset in range(0, len(rows), chunk_size):
             chunk = rows[offset:offset + chunk_size]
             values = ", ".join([row_sql] * len(chunk))
             params = [value for row in chunk for value in row]
-            query(f"INSERT OR IGNORE INTO {table} ({columns}) VALUES {values}{suffix}", params)
+            response = query(f"INSERT OR IGNORE INTO {table} ({columns}) VALUES {values}{suffix}", params)
+            result = (response.get("result") or [{}])[0]
+            inserted += int((result.get("meta") or {}).get("changes") or 0)
+        return inserted
 
     # Use the supported D1 /query endpoint with multi-row SQLite INSERTs.
     # Chunk sizes stay below conservative bind-parameter limits.
-    insert_multi(
+    clusters_inserted = insert_multi(
         "story_clusters", "id, title, created_at, updated_at, status",
         cluster_rows, "(?, ?, ?, ?, 'pending-review')", 20,
     )
-    insert_multi(
+    links_inserted = insert_multi(
         "story_sources", "cluster_id, raw_item_id",
         story_source_rows, "(?, ?)", 40,
     )
-    insert_multi(
+    queue_inserted = insert_multi(
         "editorial_queue", "id, cluster_id, confidence, notes, created_at, updated_at, status",
         queue_rows, "(?, ?, ?, ?, ?, ?, 'pending')", 15,
     )
+    pending_result = query("SELECT COUNT(*) AS count FROM editorial_queue WHERE status='pending'")
+    pending_rows = (pending_result.get("result") or [{}])[0].get("results") or []
+    pending_queue_total = int(pending_rows[0].get("count") or 0) if pending_rows else 0
 
     query(
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count,
@@ -118,6 +125,10 @@ def main() -> int:
     )
     print(json.dumps({"run_id": run_id, "raw_items": len(result_rows),
                       "clusters_created_or_confirmed": len(clusters),
+                      "clusters_inserted": clusters_inserted,
+                      "story_links_inserted": links_inserted,
+                      "queue_items_inserted": queue_inserted,
+                      "pending_queue_total": pending_queue_total,
                       "items_linked": processed, "auto_published": 0}, ensure_ascii=False))
     return 0
 
