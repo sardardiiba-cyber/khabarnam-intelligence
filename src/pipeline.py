@@ -11,7 +11,7 @@ import urllib.parse
 import uuid
 from datetime import datetime, timezone
 
-from processors import cluster_duplicates, editorial_record, interleave_sources
+from processors import cluster_duplicates, editorial_record, interleave_sources, is_non_news_item
 
 
 def utc_now() -> str:
@@ -54,9 +54,33 @@ def main() -> int:
         r.published_at, r.fetched_at, r.content_hash, r.media_json
         FROM raw_items r LEFT JOIN story_sources ss ON ss.raw_item_id=r.id
         WHERE ss.raw_item_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM excluded_items x WHERE x.raw_item_id=r.id)
         ORDER BY COALESCE(r.published_at, r.fetched_at) DESC LIMIT 500"""
     )
     result_rows = (response.get("result") or [{}])[0].get("results") or []
+    excluded_rows = [row for row in result_rows if is_non_news_item(row.get("title", ""), row.get("canonical_url", ""), row.get("content", ""))]
+    for offset in range(0, len(excluded_rows), 40):
+        chunk = excluded_rows[offset:offset + 40]
+        values = ", ".join(["(?, ?, ?)"] * len(chunk))
+        params = [value for row in chunk for value in (row["id"], "non-news-category-or-utility", utc_now())]
+        query("INSERT OR IGNORE INTO excluded_items (raw_item_id, reason, created_at) VALUES " + values, params)
+    result_rows = [row for row in result_rows if not is_non_news_item(row.get("title", ""), row.get("canonical_url", ""), row.get("content", ""))]
+
+    # Remove legacy pending queue entries that consist exclusively of non-news category pages.
+    legacy = query(
+        """SELECT q.id AS queue_id, q.cluster_id, r.id AS raw_id, r.title, r.canonical_url, r.content
+        FROM editorial_queue q JOIN story_sources ss ON ss.cluster_id=q.cluster_id
+        JOIN raw_items r ON r.id=ss.raw_item_id WHERE q.status='pending'"""
+    )
+    legacy_rows = (legacy.get("result") or [{}])[0].get("results") or []
+    by_queue = {}
+    for row in legacy_rows:
+        by_queue.setdefault((row["queue_id"], row["cluster_id"]), []).append(row)
+    for (queue_id, cluster_id), rows in by_queue.items():
+        if rows and all(is_non_news_item(x.get("title", ""), x.get("canonical_url", ""), x.get("content", "")) for x in rows):
+            query("UPDATE editorial_queue SET status='excluded-non-news', updated_at=? WHERE id=? AND status='pending'", [utc_now(), queue_id])
+            query("UPDATE story_clusters SET status='excluded-non-news', updated_at=? WHERE id=?", [utc_now(), cluster_id])
+
     ordered_rows = interleave_sources(result_rows, per_source_streak=1)
     clusters = cluster_duplicates(ordered_rows)
     processed = 0
@@ -121,7 +145,7 @@ def main() -> int:
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count,
         inserted_count, error_count, details) VALUES (?, ?, ?, ?, ?, ?, 0, ?)""",
         [run_id, started, utc_now(), "editorial-prepared", len(result_rows), processed,
-         json.dumps({"clusters": len(clusters), "published_automatically": False})],
+         json.dumps({"clusters": len(clusters), "published_automatically": False, "excluded_non_news": len(excluded_rows)}})],
     )
     print(json.dumps({"run_id": run_id, "raw_items": len(result_rows),
                       "clusters_created_or_confirmed": len(clusters),
@@ -129,7 +153,7 @@ def main() -> int:
                       "story_links_inserted": links_inserted,
                       "queue_items_inserted": queue_inserted,
                       "pending_queue_total": pending_queue_total,
-                      "items_linked": processed, "auto_published": 0}, ensure_ascii=False))
+                      "items_linked": processed, "auto_published": 0, "excluded_non_news": len(excluded_rows)}, ensure_ascii=False))
     return 0
 
 
