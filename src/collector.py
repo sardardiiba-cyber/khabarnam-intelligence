@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Basic RSS/Atom collector. Sources remain disabled until explicitly configured."""
+"""Polite, restart-safe source collector for RSS/Atom and experimental public pages."""
 from __future__ import annotations
 
 import concurrent.futures
 import hashlib
+import html
 import json
 import os
+import random
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -15,128 +18,342 @@ import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = json.loads((ROOT / "config/sources.json").read_text(encoding="utf-8"))
-USER_AGENT = "KhabarnamIntelligence/0.1 (+https://github.com/sardardiiba-cyber/khabarnam-intelligence)"
+HTTP = CONFIG.get("http", {})
+USER_AGENT = HTTP.get("user_agent", "KhabarnamIntelligence/0.2")
+TIMEOUT = int(HTTP.get("timeout_seconds", 20))
+MAX_BYTES = int(HTTP.get("max_response_bytes", 3_000_000))
+RETRIES = int(HTTP.get("retries", 3))
+BACKOFF_BASE = float(HTTP.get("backoff_base_seconds", 2))
+BACKOFF_MAX = float(HTTP.get("backoff_max_seconds", 90))
+_HOST_LOCKS: dict[str, threading.BoundedSemaphore] = {}
+_HOST_LOCKS_GUARD = threading.Lock()
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def parse_time(value: str | None) -> str | None:
+    if not value:
+        return None
+    value = value.strip()
+    try:
+        from email.utils import parsedate_to_datetime
+        dt = parsedate_to_datetime(value)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat()
+    except Exception:
+        pass
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat()
+    except ValueError:
+        return None
+
+
 def clean_text(value: str | None) -> str:
     if not value:
         return ""
-    value = re.sub(r"<[^>]+>", " ", value)
+    value = html.unescape(re.sub(r"<[^>]+>", " ", value))
     return re.sub(r"\s+", " ", value).strip()
 
 
 def canonicalize(url: str) -> str:
     parts = urllib.parse.urlsplit(url.strip())
-    query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-    query = [(k, v) for k, v in query if not k.lower().startswith("utm_") and k.lower() not in {"fbclid", "gclid"}]
-    return urllib.parse.urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), urllib.parse.urlencode(query), ""))
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+             if not k.lower().startswith("utm_") and k.lower() not in {"fbclid", "gclid", "ref"}]
+    return urllib.parse.urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"),
+                                    urllib.parse.urlencode(query), ""))
 
 
-def child_text(node: ET.Element, names: tuple[str, ...]) -> str:
-    for child in list(node):
-        tag = child.tag.rsplit("}", 1)[-1].lower()
-        if tag in names:
-            return clean_text(" ".join(child.itertext()))
-    return ""
+def host_semaphore(url: str) -> threading.BoundedSemaphore:
+    host = urllib.parse.urlsplit(url).netloc.lower()
+    with _HOST_LOCKS_GUARD:
+        if host not in _HOST_LOCKS:
+            _HOST_LOCKS[host] = threading.BoundedSemaphore(max(1, int(CONFIG.get("per_host_concurrency", 2))))
+        return _HOST_LOCKS[host]
+
+
+def d1_query(sql: str, params: list | None = None) -> dict:
+    account, database, token = (os.environ[k] for k in ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN"))
+    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
+    body = json.dumps({"sql": sql, "params": params or []}).encode()
+    request = urllib.request.Request(endpoint, data=body, method="POST", headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": USER_AGENT,
+    })
+    with urllib.request.urlopen(request, timeout=30) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not payload.get("success"):
+        raise RuntimeError(f"D1 query failed: {payload}")
+    return payload
+
+
+def first_result(payload: dict) -> dict:
+    result = payload.get("result") or []
+    return result[0] if result and isinstance(result[0], dict) else {}
+
+
+def query_rows(sql: str, params: list | None = None) -> list[dict]:
+    return first_result(d1_query(sql, params)).get("results") or []
+
+
+def changed_rows(payload: dict) -> int:
+    return int((first_result(payload).get("meta") or {}).get("changes") or 0)
+
+
+def sync_source_registry() -> None:
+    for source in CONFIG.get("sources", []):
+        d1_query(
+            """INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind,
+            category=excluded.category, status=excluded.status, endpoint=excluded.endpoint,
+            adapter=excluded.adapter, enabled=excluded.enabled, updated_at=CURRENT_TIMESTAMP""",
+            [source["id"], source["name"], source.get("kind", "publisher"),
+             source.get("category", "general-news"), source.get("status", "needs-verification"),
+             source.get("url") or None, source.get("adapter", "rss"),
+             1 if source.get("enabled") else 0],
+        )
+
+
+def get_source_state(source_id: str) -> dict:
+    rows = query_rows(
+        "SELECT etag, last_modified, consecutive_failures, disabled_until FROM source_state WHERE source_id=?",
+        [source_id],
+    )
+    return rows[0] if rows else {}
+
+
+def update_source_state(source_id: str, *, etag: str | None = None, last_modified: str | None = None,
+                        failure_count: int = 0, disabled_until: str | None = None) -> None:
+    d1_query(
+        """INSERT INTO source_state (source_id, last_checked_at, last_success_at, etag, last_modified,
+        consecutive_failures, disabled_until) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(source_id) DO UPDATE SET last_checked_at=excluded.last_checked_at,
+        last_success_at=CASE WHEN excluded.consecutive_failures=0 THEN excluded.last_checked_at ELSE source_state.last_success_at END,
+        etag=COALESCE(excluded.etag, source_state.etag),
+        last_modified=COALESCE(excluded.last_modified, source_state.last_modified),
+        consecutive_failures=excluded.consecutive_failures, disabled_until=excluded.disabled_until""",
+        [source_id, utc_now(), utc_now() if failure_count == 0 else None, etag, last_modified, failure_count, disabled_until],
+    )
+
+
+class PageExtractor(HTMLParser):
+    """Small dependency-free extractor for public HTML pages (best effort, not a JS renderer)."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links: list[dict] = []
+        self.meta: dict[str, str] = {}
+        self._anchor: dict | None = None
+        self._anchor_text: list[str] = []
+        self._article_depth = 0
+        self._article: dict | None = None
+        self.articles: list[dict] = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag.lower() == "meta":
+            key = (a.get("property") or a.get("name") or "").lower()
+            if key and a.get("content"):
+                self.meta[key] = a["content"]
+        if tag.lower() == "a" and a.get("href"):
+            self._anchor = {"href": a["href"], "title": a.get("title", "")}
+            self._anchor_text = []
+        if tag.lower() in {"article"}:
+            self._article_depth += 1
+            if self._article_depth == 1:
+                self._article = {"text": [], "links": []}
+
+    def handle_data(self, data):
+        if self._anchor is not None:
+            self._anchor_text.append(data)
+        if self._article is not None:
+            self._article["text"].append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._anchor is not None:
+            self._anchor["text"] = clean_text(" ".join(self._anchor_text))
+            self.links.append(self._anchor)
+            if self._article is not None:
+                self._article["links"].append(self._anchor)
+            self._anchor = None
+            self._anchor_text = []
+        if tag.lower() == "article" and self._article_depth:
+            self._article_depth -= 1
+            if self._article_depth == 0 and self._article:
+                self.articles.append(self._article)
+                self._article = None
+
+
+def item_from_parts(source: dict, title: str, url: str, content: str = "", published: str | None = None,
+                    media: list | None = None) -> dict | None:
+    title = clean_text(title)
+    canonical = canonicalize(urllib.parse.urljoin(source["url"], url))
+    if not title or not canonical.startswith(("http://", "https://")):
+        return None
+    if any(blocked in urllib.parse.urlsplit(canonical).netloc.lower()
+           for blocked in CONFIG.get("policies", {}).get("excluded_domains", [])):
+        return None
+    text_for_hash = re.sub(r"\W+", " ", (title + " " + clean_text(content)).lower()).strip()
+    digest = hashlib.sha256(text_for_hash.encode("utf-8")).hexdigest()
+    return {
+        "id": str(uuid.uuid4()), "source_id": source["id"], "source_name": source["name"],
+        "canonical_url": canonical, "title": title[:1000], "content": clean_text(content)[:30000],
+        "published_at": parse_time(published), "fetched_at": utc_now(), "content_hash": digest,
+        "raw_payload": json.dumps({"title": title, "content": content, "url": url}, ensure_ascii=False),
+        "media_json": json.dumps(media or [], ensure_ascii=False),
+        "original_publisher": source.get("original_publisher"),
+    }
 
 
 def parse_feed(xml_data: bytes, source: dict) -> list[dict]:
     root = ET.fromstring(xml_data)
     root_tag = root.tag.rsplit("}", 1)[-1].lower()
-    entries = []
-    if root_tag == "rss" or root_tag == "rdf":
-        entries = [e for e in root.iter() if e.tag.rsplit("}", 1)[-1].lower() == "item"]
-    else:
-        entries = [e for e in root.iter() if e.tag.rsplit("}", 1)[-1].lower() == "entry"]
-
-    result = []
-    for entry in entries[: int(CONFIG.get("max_items_per_source", 30))]:
-        title = child_text(entry, ("title",))
+    entries = [e for e in root.iter() if e.tag.rsplit("}", 1)[-1].lower() in
+               ({"item"} if root_tag in {"rss", "rdf"} else {"entry"})]
+    output = []
+    for entry in entries[:int(CONFIG.get("max_items_per_source", 50))]:
+        title = next((clean_text(" ".join(c.itertext())) for c in list(entry)
+                      if c.tag.rsplit("}", 1)[-1].lower() == "title"), "")
         link = ""
+        media = []
         for child in list(entry):
             tag = child.tag.rsplit("}", 1)[-1].lower()
             if tag == "link":
                 href = child.attrib.get("href")
-                rel = child.attrib.get("rel", "alternate")
-                link = href if href and rel == "alternate" else (link or clean_text(child.text))
-        link = link or child_text(entry, ("guid", "id"))
-        description = child_text(entry, ("encoded", "description", "summary", "content"))
-        published = child_text(entry, ("pubdate", "published", "updated", "date"))
-        if not title or not link:
-            continue
-        canonical = canonicalize(urllib.parse.urljoin(source["url"], link))
-        digest = hashlib.sha256((title + "\n" + description).encode("utf-8")).hexdigest()
-        result.append({
-            "id": str(uuid.uuid4()),
-            "source_id": source["id"],
-            "source_name": source["name"],
-            "canonical_url": canonical,
-            "title": title[:1000],
-            "content": description[:20000],
-            "published_at": published[:100] or None,
-            "fetched_at": utc_now(),
-            "content_hash": digest,
-            "raw_payload": json.dumps({"title": title, "description": description, "link": link}, ensure_ascii=False),
-        })
-    return result
+                if href and child.attrib.get("rel", "alternate") == "alternate":
+                    link = href
+                elif child.text and not link:
+                    link = clean_text(child.text)
+            if tag == "enclosure" and child.attrib.get("url"):
+                media.append({"url": urllib.parse.urljoin(source["url"], child.attrib["url"]),
+                              "type": child.attrib.get("type", ""), "kind": "enclosure"})
+            if tag == "content" and child.attrib.get("url"):
+                media.append({"url": urllib.parse.urljoin(source["url"], child.attrib["url"]),
+                              "type": child.attrib.get("type", ""), "kind": "media"})
+        if not link:
+            for c in list(entry):
+                if c.tag.rsplit("}", 1)[-1].lower() in {"guid", "id"}:
+                    link = clean_text(c.text)
+                    break
+        description = ""
+        published = ""
+        for c in list(entry):
+            tag = c.tag.rsplit("}", 1)[-1].lower()
+            if tag in {"description", "summary", "encoded", "content"} and not description:
+                description = " ".join(c.itertext())
+            if tag in {"pubdate", "published", "updated", "date"} and not published:
+                published = clean_text(c.text)
+        item = item_from_parts(source, title, link, description, published, media)
+        if item:
+            output.append(item)
+    return output
 
 
-def fetch_source(source: dict) -> tuple[dict, list[dict], str | None]:
-    request = urllib.request.Request(source["url"], headers={"User-Agent": USER_AGENT, "Accept": "application/atom+xml, application/rss+xml, application/xml, text/xml"})
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            payload = response.read(2_000_000)
-        return source, parse_feed(payload, source), None
-    except Exception as exc:  # noqa: BLE001 - record source-level failure and continue
-        return source, [], f"{type(exc).__name__}: {exc}"
+def parse_public_html(data: bytes, source: dict) -> list[dict]:
+    parser = PageExtractor()
+    parser.feed(data.decode("utf-8", errors="replace"))
+    output = []
+    seen = set()
+    for article in parser.articles:
+        text = clean_text(" ".join(article["text"]))
+        for link in article["links"]:
+            title = link.get("text") or link.get("title")
+            url = urllib.parse.urljoin(source["url"], link["href"])
+            if title and url not in seen and len(title) > 12:
+                item = item_from_parts(source, title, url, text)
+                if item:
+                    output.append(item)
+                    seen.add(url)
+    if not output:
+        og_title = parser.meta.get("og:title") or parser.meta.get("twitter:title")
+        og_url = parser.meta.get("og:url") or source["url"]
+        og_desc = parser.meta.get("og:description") or parser.meta.get("description", "")
+        item = item_from_parts(source, og_title or "", og_url, og_desc)
+        if item:
+            output.append(item)
+    return output[:int(CONFIG.get("max_items_per_source", 50))]
 
 
-def d1_query(sql: str, params: list) -> dict:
-    account = os.environ["CF_ACCOUNT_ID"]
-    database = os.environ["CF_D1_DATABASE_ID"]
-    token = os.environ["CF_D1_API_TOKEN"]
-    endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"
-    body = json.dumps({"sql": sql, "params": params}).encode()
-    request = urllib.request.Request(endpoint, data=body, method="POST", headers={
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-        "User-Agent": USER_AGENT,
-    })
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode("utf-8"))
-    if not result.get("success"):
-        raise RuntimeError(f"D1 query failed: {result}")
-    return result
+def fetch_source(source: dict) -> tuple[dict, list[dict], str | None, str]:
+    state = get_source_state(source["id"])
+    disabled_until = state.get("disabled_until")
+    if disabled_until:
+        try:
+            if datetime.fromisoformat(disabled_until.replace("Z", "+00:00")) > datetime.now(timezone.utc):
+                return source, [], None, "cooldown"
+        except ValueError:
+            pass
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/atom+xml, application/rss+xml, application/xml, text/xml, text/html"}
+    if state.get("etag"):
+        headers["If-None-Match"] = state["etag"]
+    if state.get("last_modified"):
+        headers["If-Modified-Since"] = state["last_modified"]
+    request = urllib.request.Request(source["url"], headers=headers)
+    semaphore = host_semaphore(source["url"])
+    for attempt in range(RETRIES + 1):
+        try:
+            with semaphore:
+                with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                    payload = response.read(MAX_BYTES + 1)
+                    if len(payload) > MAX_BYTES:
+                        raise ValueError(f"response exceeds {MAX_BYTES} bytes")
+                    etag = response.headers.get("ETag")
+                    modified = response.headers.get("Last-Modified")
+                    content_type = response.headers.get("Content-Type", "").lower()
+            if "html" in content_type or source.get("adapter") == "eitaa-public":
+                items = parse_public_html(payload, source)
+            else:
+                items = parse_feed(payload, source)
+            update_source_state(source["id"], etag=etag, last_modified=modified, failure_count=0, disabled_until=None)
+            return source, items, None, "ok"
+        except urllib.error.HTTPError as exc:
+            if exc.code == 304:
+                update_source_state(source["id"], failure_count=0, disabled_until=None)
+                return source, [], None, "not-modified"
+            retryable = exc.code == 429 or 500 <= exc.code <= 599
+            if not retryable or attempt >= RETRIES:
+                failures = int(state.get("consecutive_failures") or 0) + 1
+                cooldown = (datetime.now(timezone.utc).timestamp() + min(BACKOFF_MAX, BACKOFF_BASE * (2 ** failures))) if exc.code == 429 else None
+                update_source_state(source["id"], failure_count=failures,
+                                    disabled_until=datetime.fromtimestamp(cooldown, timezone.utc).isoformat() if cooldown else None)
+                return source, [], f"HTTP {exc.code}: {exc.reason}", "error"
+        except Exception as exc:
+            if attempt >= RETRIES:
+                failures = int(state.get("consecutive_failures") or 0) + 1
+                update_source_state(source["id"], failure_count=failures)
+                return source, [], f"{type(exc).__name__}: {exc}", "error"
+        delay = min(BACKOFF_MAX, BACKOFF_BASE * (2 ** attempt)) + random.uniform(0, 0.75)
+        time.sleep(delay)
+    return source, [], "retry limit reached", "error"
 
 
-def sync_source_registry() -> None:
-    """Upsert configured source metadata before inserting any collected items."""
-    for source in CONFIG.get("sources", []):
-        d1_query(
-            """INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            ON CONFLICT(id) DO UPDATE SET
-              name=excluded.name, kind=excluded.kind, category=excluded.category,
-              status=excluded.status, endpoint=excluded.endpoint, adapter=excluded.adapter,
-              enabled=excluded.enabled, updated_at=CURRENT_TIMESTAMP""",
-            [source["id"], source["name"], source.get("kind", "publisher"),
-             source.get("category", "general-news"), source.get("status", "needs-verification"),
-             source.get("url") or None, source.get("adapter", "rss-or-html"),
-             1 if source.get("enabled") else 0],
-        )
+def save_item(item: dict) -> int:
+    payload = d1_query(
+        """INSERT OR IGNORE INTO raw_items
+        (id, source_id, source_name, canonical_url, title, content, published_at, fetched_at,
+         content_hash, raw_payload, original_publisher, media_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [item[k] for k in ("id", "source_id", "source_name", "canonical_url", "title", "content",
+                           "published_at", "fetched_at", "content_hash", "raw_payload",
+                           "original_publisher", "media_json")],
+    )
+    return changed_rows(payload)
 
 
 def main() -> int:
     active = [s for s in CONFIG.get("sources", []) if s.get("enabled") and s.get("url")]
-
+    if any("bbc" in urllib.parse.urlsplit(s["url"]).netloc.lower() for s in active):
+        print("Blocked source configuration: BBC domains are not permitted.", file=sys.stderr)
+        return 3
     required = ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN")
     missing = [key for key in required if not os.environ.get(key)]
     if missing:
@@ -145,20 +362,20 @@ def main() -> int:
 
     sync_source_registry()
     if not active:
-        print("Source registry synchronized; no enabled sources with URLs, collection skipped safely.")
+        print("Source registry synchronized; no enabled endpoints configured. Collection skipped safely.")
         return 0
 
     started = utc_now()
-    fetched_count = inserted_count = error_count = 0
+    fetched_count = inserted_count = error_count = skipped_count = 0
     run_id = str(uuid.uuid4())
-    results = []
-    workers = max(1, min(int(CONFIG.get("global_concurrency", 4)), len(active)))
+    workers = max(1, min(int(CONFIG.get("global_concurrency", 6)), len(active)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(fetch_source, source) for source in active]
-        for future in concurrent.futures.as_completed(futures):
-            results.append(future.result())
+        results = list(pool.map(fetch_source, active))
 
-    for source, items, error in results:
+    for source, items, error, status in results:
+        if status in {"cooldown", "not-modified"}:
+            skipped_count += 1
+            continue
         if error:
             error_count += 1
             print(f"Source error [{source['name']}]: {error}")
@@ -166,14 +383,8 @@ def main() -> int:
         fetched_count += len(items)
         for item in items:
             try:
-                d1_query(
-                    """INSERT OR IGNORE INTO raw_items
-                    (id, source_id, source_name, canonical_url, title, content, published_at, fetched_at, content_hash, raw_payload)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    [item[k] for k in ("id", "source_id", "source_name", "canonical_url", "title", "content", "published_at", "fetched_at", "content_hash", "raw_payload")],
-                )
-                inserted_count += 1
-            except Exception as exc:  # noqa: BLE001
+                inserted_count += save_item(item)
+            except Exception as exc:
                 error_count += 1
                 print(f"Insert error [{source['name']}]: {exc}")
 
@@ -182,10 +393,12 @@ def main() -> int:
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count, inserted_count, error_count, details)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         [run_id, started, finished, "completed" if error_count == 0 else "completed_with_errors",
-         fetched_count, inserted_count, error_count, json.dumps({"active_sources": len(active)})],
+         fetched_count, inserted_count, error_count,
+         json.dumps({"active_sources": len(active), "skipped_sources": skipped_count}, ensure_ascii=False)],
     )
-    print(json.dumps({"run_id": run_id, "fetched": fetched_count, "insert_attempts": inserted_count, "errors": error_count}, ensure_ascii=False))
-    return 0
+    print(json.dumps({"run_id": run_id, "fetched": fetched_count, "inserted": inserted_count,
+                      "errors": error_count, "skipped": skipped_count}, ensure_ascii=False))
+    return 0 if error_count == 0 else 1
 
 
 if __name__ == "__main__":
