@@ -6,6 +6,7 @@ Deploy `service/worker.js` as a separate Cloudflare Worker. It is not the existi
 
 - D1 binding: `DB` -> the Khabarnam Intelligence D1 database.
 - Secret: `ADMIN_API_TOKEN` -> a long random token.
+- Secret: `TELEGRAM_WEBHOOK_SECRET` -> Telegram webhook secret token.
 - Optional variable: `ENVIRONMENT=production`.
 
 Serve `admin/index.html` from the same origin (for example via a Cloudflare Pages static site with the API Worker routed under the same hostname). The admin page keeps the token only in page memory.
@@ -13,6 +14,7 @@ Serve `admin/index.html` from the same origin (for example via a Cloudflare Page
 ## Routes
 
 - `GET /api/feed?limit=50&before=<ISO timestamp>`: public, read-only published feed.
+- `POST /webhooks/telegram`: Telegram channel update receiver; validates `X-Telegram-Bot-Api-Secret-Token` and stores posts in `raw_items`.
 - `GET /api/admin/sources`: list source registry (Bearer token required).
 - `POST /api/admin/sources`: add source (Bearer token required).
 - `PATCH /api/admin/sources/:id`: update verification/enabled state (Bearer token required).
