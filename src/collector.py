@@ -113,6 +113,26 @@ def d1_query(sql: str, params: list | None = None) -> dict:
     return payload
 
 
+def d1_batch(statements: list[dict]) -> dict:
+    """Send related D1 statements in one API round trip."""
+    account, database, token = d1_credentials()
+    endpoint = (f"https://api.cloudflare.com/client/v4/accounts/{urllib.parse.quote(account, safe='')}"
+                f"/d1/database/{urllib.parse.quote(database, safe='')}/batch")
+    body = json.dumps(statements).encode()
+    request = urllib.request.Request(endpoint, data=body, method="POST", headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": USER_AGENT,
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:1200]
+        raise RuntimeError(f"Cloudflare D1 batch API HTTP {exc.code}: {detail}") from None
+    if not payload.get("success"):
+        raise RuntimeError(f"D1 batch failed: {payload}")
+    return payload
+
+
 def first_result(payload: dict) -> dict:
     result = payload.get("result") or []
     return result[0] if result and isinstance(result[0], dict) else {}
@@ -127,18 +147,21 @@ def changed_rows(payload: dict) -> int:
 
 
 def sync_source_registry() -> None:
+    statements = []
     for source in CONFIG.get("sources", []):
-        d1_query(
-            """INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
+        statements.append({
+            "sql": """INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind,
             category=excluded.category, status=excluded.status, endpoint=excluded.endpoint,
             adapter=excluded.adapter, enabled=excluded.enabled, updated_at=CURRENT_TIMESTAMP""",
-            [source["id"], source["name"], source.get("kind", "publisher"),
+            "params": [source["id"], source["name"], source.get("kind", "publisher"),
              source.get("category", "general-news"), source.get("status", "needs-verification"),
              source.get("url") or None, source.get("adapter", "rss"),
              1 if source_is_collectable(source) else 0],
-        )
+        })
+    for offset in range(0, len(statements), 40):
+        d1_batch(statements[offset:offset + 40])
 
 
 def get_source_state(source_id: str) -> dict:
@@ -430,6 +453,7 @@ def main() -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(fetch_source, active))
 
+    collected_items = []
     for source, items, error, status in results:
         if status in {"cooldown", "not-modified"}:
             skipped_count += 1
@@ -439,12 +463,31 @@ def main() -> int:
             print(f"Source error [{source['name']}]: {error}")
             continue
         fetched_count += len(items)
-        for item in items:
-            try:
-                inserted_count += save_item(item)
-            except Exception as exc:
-                error_count += 1
-                print(f"Insert error [{source['name']}]: {exc}")
+        collected_items.extend(items)
+
+    # Batch inserts sharply reduce D1 API round trips while preserving idempotency.
+    for offset in range(0, len(collected_items), 40):
+        chunk = collected_items[offset:offset + 40]
+        statements = [{
+            "sql": """INSERT OR IGNORE INTO raw_items
+            (id, source_id, source_name, canonical_url, title, content, published_at, fetched_at,
+             content_hash, raw_payload, original_publisher, media_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            "params": [item[k] for k in ("id", "source_id", "source_name", "canonical_url", "title", "content",
+                         "published_at", "fetched_at", "content_hash", "raw_payload", "original_publisher", "media_json")],
+        } for item in chunk]
+        try:
+            saved = d1_batch(statements).get("result") or []
+            inserted_count += sum(int((entry.get("meta") or {}).get("changes") or 0) for entry in saved)
+        except Exception as exc:
+            # Keep failures attributable and recoverable at individual-item granularity.
+            print(f"Batch insert fallback: {type(exc).__name__}: {exc}")
+            for item in chunk:
+                try:
+                    inserted_count += save_item(item)
+                except Exception as item_exc:
+                    error_count += 1
+                    print(f"Insert error [{item['source_name']}]: {item_exc}")
 
     finished = utc_now()
     d1_query(
