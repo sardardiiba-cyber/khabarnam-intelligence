@@ -35,7 +35,7 @@ def apply_file(path: Path):
         )
         if alter:
             table, column = alter.groups()
-            columns = {row["name"] for row in query_rows(f"PRAGMA table_info({table})")}
+            columns = {row["name"] for row in query_rows(f"SELECT name FROM pragma_table_info('{table}')")}
             if column in columns:
                 print(f"SKIP existing column {table}.{column} ({path.name})")
                 continue
