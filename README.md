@@ -1,47 +1,50 @@
 # Khabarnam Intelligence
 
-Independent, extensible intake and editorial engine for the Khabarnam PWA.
+Independent, extensible ingestion and editorial-preparation engine for the Khabarnam PWA. This repository does not deploy or modify the PWA itself.
 
-This repository is separate from `sardardiiba-cyber/khabarnam`. It does not deploy or modify the PWA by itself.
+## Source coverage
 
-## Source coverage: not limited to 18
+The registry is open-ended, not limited to 18 entries. It includes the 18 user-approved publishers, news applications/aggregators (Khabarfori, Akharin Khabar, Bartarinha), two user-specified Eitaa channels, platform slots for Telegram/Rubika/Bale/Virasti, and a cooking topic collection. See [the full source catalog](docs/source-catalog.md).
 
-The 18 publisher entries are only an initial approved seed set, not a maximum. The registry is designed to grow and currently has distinct intake classes:
+All entries are disabled until a working endpoint and permitted access method are verified. BBC and BBC Persian are excluded.
 
-- News agencies, newspapers, and news websites.
-- News applications and aggregators, including Khabarfori, Akharin Khabar, and Bartarinha. Their own feeds and the original publishers they cite must be tracked separately to preserve provenance and avoid counting a repost as an original source.
-- Messaging channels and accounts: Telegram, Eitaa, Rubika, Bale, and Virasti.
-- User-managed topic collections, including cooking sources.
-- Additional websites and channels can be registered as they are identified and approved.
+## Current pipeline
 
-The registry distinguishes approved seed publishers from publishers still awaiting verification. A source is not activated until its endpoint and lawful/reliable access method are verified. No BBC or BBC Persian content is permitted.
+1. **Collection:** RSS/Atom support, experimental public HTML/Eitaa extraction, ETag/Last-Modified conditional requests, per-host concurrency, retry/backoff, response-size limits, and source health state.
+2. **Raw inbox:** preserves original text, publisher/discovery source identifiers, canonical URL, content hash, timestamps and media metadata.
+3. **Editorial preparation:** deterministic Persian normalization, duplicate clustering, source diversity, importance score, hashtag suggestions and media classification.
+4. **Editorial queue:** stores candidate stories for review. The engine does not auto-publish unreviewed content.
+5. **Messaging:** optional Telegram channel webhook stores channel posts and edits in a raw inbox. Other messaging adapters are not yet production-ready.
 
-## Current implementation status
+## Database setup
 
-The starter pipeline currently supports basic RSS/Atom collection and persistence to Cloudflare D1. All entries remain disabled and have empty URLs until verified endpoints and access methods are configured.
+Apply SQL in this order to a new Cloudflare D1 database:
 
-Not implemented yet: HTML/API adapters for news apps, Telegram/Eitaa/Rubika/Bale/Virasti adapters, editorial/LLM processing, semantic clustering, robust retry/conditional requests, and publisher API integration.
+1. `schema/d1.sql`
+2. `migrations/0002_source_registry_and_media.sql`
+3. `migrations/0003_messenger_updates.sql`
 
-## Setup
+For an existing database, inspect its schema first and apply only missing migrations. Do not blindly re-run ALTER TABLE statements.
 
-1. Configure a Cloudflare D1 database using `schema/d1.sql`.
-2. Add GitHub Actions repository secrets:
-   - `CF_ACCOUNT_ID`
-   - `CF_D1_DATABASE_ID`
-   - `CF_D1_API_TOKEN` (D1 edit permission)
-3. Add verified endpoints to `config/sources.json` and enable only the sources whose access method has been tested.
-4. Run **Collect news** manually from the Actions tab before enabling production collection.
+## GitHub Actions secrets
 
-The workflow runs every five minutes. GitHub scheduled workflows can be delayed, so this is not a real-time guarantee.
+Add these repository secrets before enabling actual collection:
 
-## Data handling
+- `CF_ACCOUNT_ID`
+- `CF_D1_DATABASE_ID`
+- `CF_D1_API_TOKEN` (D1 read/write permissions)
 
-- Preserve original publisher attribution even when an item is discovered through an aggregator or messenger.
-- Keep raw source content and retrieval metadata.
-- Deduplicate copies without erasing distinct publisher references.
-- Never commit API tokens, bot tokens, cookies, or personal session credentials.
-- Respect source terms, robots policies, rate limits, and applicable copyright rules.
+The scheduled workflow runs every five minutes. It is not a real-time guarantee. With no enabled endpoints or missing D1 secrets, collection safely skips.
 
-## Scope
+## Telegram webhook
 
-The engine prepares a stable, precomputed feed for the PWA. The PWA should not fan out requests to individual news sites or messaging services.
+See [messenger setup](messenger/README.md). Never commit bot tokens or webhook secrets. The bot must be a member of each channel it should read.
+
+## Important boundaries
+
+- No paid services are required by the core code.
+- No credentials belong in source files or chat.
+- Preserve original publisher attribution when aggregators or channels repost stories.
+- Media metadata is recorded; protected media is not downloaded by the collector.
+- Eitaa HTML parsing is experimental until live tests confirm extraction quality.
+- No automatic public publishing until review and editorial policy are complete.
