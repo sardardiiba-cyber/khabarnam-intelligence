@@ -54,6 +54,7 @@ def main() -> int:
         r.published_at, r.fetched_at, r.content_hash, r.media_json
         FROM raw_items r LEFT JOIN story_sources ss ON ss.raw_item_id=r.id
         WHERE ss.raw_item_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM sources s WHERE s.id=r.source_id AND s.kind='messenger-channel')
           AND NOT EXISTS (SELECT 1 FROM excluded_items x WHERE x.raw_item_id=r.id)
         ORDER BY COALESCE(r.published_at, r.fetched_at) DESC LIMIT 500"""
     )
