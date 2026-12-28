@@ -236,6 +236,8 @@ def item_from_parts(source: dict, title: str, url: str, content: str = "", publi
     if any(blocked in urllib.parse.urlsplit(canonical).netloc.lower()
            for blocked in CONFIG.get("policies", {}).get("excluded_domains", [])):
         return None
+    if is_non_news_item(title, canonical, content):
+        return None
     text_for_hash = re.sub(r"\W+", " ", (title + " " + clean_text(content)).lower()).strip()
     digest = hashlib.sha256(text_for_hash.encode("utf-8")).hexdigest()
     return {
