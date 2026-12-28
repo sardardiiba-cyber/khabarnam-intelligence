@@ -33,7 +33,11 @@
     "allowed_source_country": "IR",
     "allow_persian_language_media_outside_iran": false,
     "exclude_all_persian_news_media_outside_iran": true,
-    "source_country_must_be_verified_before_activation": true
+    "source_country_must_be_verified_before_activation": true,
+    "messenger_channels_require_user_selection": true,
+    "messenger_platform_entries_are_never_collectable": true,
+    "country_code_required_for_activation": true,
+    "country_verification_required_for_activation": true
   },
   "sources": [
     {
