@@ -73,7 +73,7 @@ th,td{text-align:right;padding:10px;border-bottom:1px solid #e5eaf0;vertical-ali
   <h2>صف انتشار / بررسی خبرها</h2>
   <p class="muted">خبرهای گردآوری‌شده ابتدا در صف بررسی قرار می‌گیرند. فقط با تأیید مدیر وارد فید عمومی می‌شوند.</p>
   <div class="table-wrap">
-    <table><thead><tr><th>تیتر</th><th>تعداد منابع</th><th>امتیاز اطمینان</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="queue"></tbody></table>
+    <table><thead><tr><th>تیتر</th><th>پیش‌نمایش متن</th><th>منابع</th><th>امتیاز اطمینان</th><th>عملیات</th></tr></thead><tbody id="queue"></tbody></table>
   </div>
 </section>
 <script>
@@ -104,9 +104,9 @@ function renderQueue(items){
  for(const item of items){
   const tr=document.createElement("tr");
   const title=document.createElement("td");title.textContent=item.title||item.cluster_id;tr.append(title);
-  const count=document.createElement("td");count.textContent=String(item.notes?.source_count||0);tr.append(count);
+  const preview=document.createElement("td");preview.textContent=(item.preview||"متن قابل‌نمایش موجود نیست").slice(0,700);tr.append(preview);
+  const sources=document.createElement("td");sources.textContent=(item.source_names||[]).join("، ")||"—";tr.append(sources);
   const confidence=document.createElement("td");confidence.textContent=String(item.confidence??"—");tr.append(confidence);
-  const status=document.createElement("td");status.textContent=item.status;tr.append(status);
   const actions=document.createElement("td");
   const publish=document.createElement("button");publish.textContent="تأیید و انتشار";
   publish.addEventListener("click",async()=>{try{await api("/api/admin/queue/"+encodeURIComponent(item.id)+"/publish",{method:"POST",body:"{}"});await load();say("خبر در فید عمومی منتشر شد.");}catch(e){say(e.message,true)}});
