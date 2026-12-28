@@ -100,8 +100,12 @@ def d1_query(sql: str, params: list | None = None) -> dict:
     request = urllib.request.Request(endpoint, data=body, method="POST", headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": USER_AGENT,
     })
-    with urllib.request.urlopen(request, timeout=30) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:1200]
+        raise RuntimeError(f"Cloudflare D1 API HTTP {exc.code}: {detail}") from None
     if not payload.get("success"):
         raise RuntimeError(f"D1 query failed: {payload}")
     return payload
