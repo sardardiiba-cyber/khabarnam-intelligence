@@ -69,6 +69,7 @@ def main() -> int:
         notes = {
             "hashtags": editorial["hashtags"],
             "media_types": editorial["media_types"],
+            "importance": editorial["importance"],
             "source_count": editorial["source_count"],
             "raw_item_ids": raw_ids,
             "processing": "deterministic-v1",
