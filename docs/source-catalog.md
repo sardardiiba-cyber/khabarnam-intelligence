@@ -37,7 +37,7 @@ These are kept separate from publisher entries. When an aggregator republishes a
 
 ## Additional domestic RSS endpoints discovered
 
-The following Iran-based publisher feeds have documented RSS endpoints and are configured for runtime testing. A feed's presence here does not mean collection has succeeded; activation is confirmed only after the collector fetches entries and D1 records successful inserts.
+The following Iran-based publisher feeds have documented RSS endpoints. The live collector has fetched entries from ten publishers in the list (مشرق، خبرگزاری دانشجو، باشگاه خبرنگاران جوان، ایسنا، مهر، خبرآنلاین، تابناک، عصر ایران، ایرنا، همشهری آنلاین) and the two user-selected Eitaa channels; D1 writes and editorial processing also succeeded. تسنیم remains enabled for retry but had a DNS failure in the last observed run. ایلنا has been added separately below and awaits its own live collector/D1 confirmation.
 
 - مشرق — https://www.mashreghnews.ir/rss
 - تسنیم — https://www.tasnimnews.com/fa/rss/feed/0/8/0/%D9%85%D9%87%D9%85%D8%AA%D8%B1%DB%8C%D9%86-%D8%A7%D8%AE%D8%A8%D8%A7%D8%B1-%D8%AA%D8%B3%D9%86%DB%8C%D9%85
