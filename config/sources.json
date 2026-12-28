@@ -247,9 +247,9 @@
       "kind": "messenger-channel",
       "platform": "eitaa",
       "category": "messenger-news",
-      "status": "user-specified-channel-needs-adapter-test",
+      "status": "enabled-pending-live-collector-verification",
       "url": "https://eitaa.com/irane_bidar",
-      "enabled": false,
+      "enabled": true,
       "adapter": "eitaa-public"
     },
     {
@@ -258,9 +258,9 @@
       "kind": "messenger-channel",
       "platform": "eitaa",
       "category": "messenger-news",
-      "status": "user-specified-channel-needs-adapter-test",
+      "status": "enabled-pending-live-collector-verification",
       "url": "https://eitaa.com/bidariymelat",
-      "enabled": false,
+      "enabled": true,
       "adapter": "eitaa-public"
     },
     {
