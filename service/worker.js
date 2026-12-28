@@ -1,0 +1,107 @@
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+  status, headers: { "content-type": "application/json; charset=utf-8", ...headers }
+});
+
+function isForbiddenSource(name, endpoint) {
+  const value = (String(name || "") + " " + String(endpoint || "")).toLowerCase();
+  return /\bbbc\b|bbc\.com|bbc\.co\.uk|bbcpersian/i.test(value);
+}
+
+function authorized(request, env) {
+  const expected = env.ADMIN_API_TOKEN || "";
+  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  return Boolean(expected && supplied && supplied === expected);
+}
+
+async function feed(request, env) {
+  const url = new URL(request.url);
+  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 50)));
+  const before = url.searchParams.get("before");
+  let stmt = env.DB.prepare(
+    "SELECT id, title, summary, body, source_names, published_at, first_seen_at, importance, revision " +
+    "FROM published_feed WHERE status='published' " +
+    (before ? "AND published_at < ? " : "") +
+    "ORDER BY published_at DESC LIMIT ?"
+  );
+  stmt = before ? stmt.bind(before, limit) : stmt.bind(limit);
+  const { results = [] } = await stmt.all();
+  const items = results.map(row => ({
+    ...row,
+    source_names: (() => { try { return JSON.parse(row.source_names || "[]"); } catch { return []; } })()
+  }));
+  const nextCursor = items.length === limit ? items[items.length - 1].published_at : null;
+  return json({ ok: true, items, nextCursor, generatedAt: new Date().toISOString() }, 200, {
+    "access-control-allow-origin": "*",
+    "cache-control": "public, max-age=30, stale-while-revalidate=60"
+  });
+}
+
+async function adminSources(request, env) {
+  if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
+  if (request.method === "GET") {
+    const { results = [] } = await env.DB.prepare(
+      "SELECT id, name, kind, category, status, endpoint, adapter, enabled, created_at, updated_at FROM sources ORDER BY kind, name"
+    ).all();
+    return json({ ok: true, sources: results });
+  }
+  if (request.method === "POST") {
+    let body;
+    try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
+    const name = String(body.name || "").trim();
+    const kind = String(body.kind || "publisher").trim();
+    const category = String(body.category || "general-news").trim();
+    const endpoint = String(body.endpoint || "").trim();
+    const adapter = String(body.adapter || "rss").trim();
+    const status = body.verified === true ? "verified" : "needs-verification";
+    if (!name || name.length > 180) return json({ ok: false, error: "A valid source name is required" }, 400);
+    if (!/^[a-z0-9-]{2,64}$/.test(kind) || !/^[a-z0-9-]{2,64}$/.test(category) || !/^[a-z0-9-]{2,64}$/.test(adapter)) {
+      return json({ ok: false, error: "Invalid kind, category or adapter" }, 400);
+    }
+    if (endpoint && !/^https?:\/\//i.test(endpoint)) return json({ ok: false, error: "Endpoint must be HTTP(S)" }, 400);
+    if (isForbiddenSource(name, endpoint)) return json({ ok: false, error: "This source is excluded by project policy" }, 403);
+    if (body.enabled === true && (status !== "verified" || !endpoint)) {
+      return json({ ok: false, error: "Verify the endpoint before enabling a source" }, 400);
+    }
+    const id = "src-" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
+    const enabled = body.enabled === true ? 1 : 0;
+    await env.DB.prepare(
+      "INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, created_at, updated_at) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+    ).bind(id, name, kind, category, status, endpoint || null, adapter, enabled).run();
+    return json({ ok: true, id, status, enabled }, 201);
+  }
+  return json({ ok: false, error: "Method Not Allowed" }, 405);
+}
+
+async function updateSource(request, env, id) {
+  if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
+  const current = await env.DB.prepare("SELECT * FROM sources WHERE id=?").bind(id).first();
+  if (!current) return json({ ok: false, error: "Source not found" }, 404);
+  const name = body.name === undefined ? current.name : String(body.name).trim();
+  const endpoint = body.endpoint === undefined ? (current.endpoint || "") : String(body.endpoint).trim();
+  const status = body.verified === true ? "verified" : (body.verified === false ? "needs-verification" : current.status);
+  const enabled = body.enabled === undefined ? current.enabled : (body.enabled ? 1 : 0);
+  if (isForbiddenSource(name, endpoint)) return json({ ok: false, error: "This source is excluded by project policy" }, 403);
+  if (enabled && (status !== "verified" || !endpoint)) return json({ ok: false, error: "Verify the endpoint before enabling a source" }, 400);
+  await env.DB.prepare(
+    "UPDATE sources SET name=?, endpoint=?, status=?, enabled=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+  ).bind(name, endpoint || null, status, enabled, id).run();
+  return json({ ok: true, id, status, enabled });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    try {
+      if (url.pathname === "/api/feed" && request.method === "GET") return await feed(request, env);
+      if (url.pathname === "/api/admin/sources") return await adminSources(request, env);
+      const match = url.pathname.match(/^\/api\/admin\/sources\/([a-z0-9-]+)$/);
+      if (match && request.method === "PATCH") return await updateSource(request, env, match[1]);
+      return json({ ok: false, error: "Not Found" }, 404);
+    } catch (error) {
+      return json({ ok: false, error: "Internal error", detail: env.ENVIRONMENT === "development" ? String(error) : undefined }, 500);
+    }
+  }
+};
