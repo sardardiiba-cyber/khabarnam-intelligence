@@ -91,7 +91,7 @@ function render(){
   }
   const td=document.createElement("td");
   const button=document.createElement("button");button.className="secondary";button.textContent=s.enabled?"غیرفعال‌سازی":"فعال‌سازی";
-  button.disabled=!s.enabled&&!(s.status==="verified"&&s.endpoint);
+  button.disabled=!s.enabled&&!(["verified","verified-live-fetch"].includes(s.status)&&s.endpoint);
   button.addEventListener("click",async()=>{
    try{await api("/api/admin/sources/"+encodeURIComponent(s.id),{method:"PATCH",body:JSON.stringify({enabled:!s.enabled})});await load();}
    catch(e){say(e.message,true)}
