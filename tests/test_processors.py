@@ -1,7 +1,7 @@
 import unittest
 from src.processors import (
     cluster_duplicates, duplicate_similarity, editorial_record, importance_score,
-    interleave_sources, make_tags, media_kinds, normalize_fa,
+    interleave_sources, make_tags, media_kinds, normalize_fa, is_non_news_item,
 )
 
 
@@ -25,6 +25,12 @@ class ProcessorTests(unittest.TestCase):
 
     def test_tags_are_bounded(self):
         self.assertLessEqual(len(make_tags("اقتصاد ایران و سیاست")), 5)
+
+    def test_non_news_category_pages_not_topic_biased(self):
+        self.assertTrue(is_non_news_item("خودرو", "https://example.com/car"))
+        self.assertTrue(is_non_news_item("فال روزانه", "https://example.com/horoscope/today"))
+        self.assertFalse(is_non_news_item("افزایش تولید خودرو", "https://example.com/car/news/story-123"))
+        self.assertFalse(is_non_news_item("معرفی گوشی جدید", "https://example.com/mobile/news/phone-123"))
 
     def test_interleave_publishers(self):
         items = [
