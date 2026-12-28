@@ -42,14 +42,19 @@ async function feed(request, env) {
 async function adminQueue(request, env) {
   if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
   const { results = [] } = await env.DB.prepare(
-    "SELECT q.id, q.cluster_id, q.status, q.confidence, q.notes, q.created_at, c.title " +
+    "SELECT q.id, q.cluster_id, q.status, q.confidence, q.notes, q.created_at, c.title, " +
+    "(SELECT r.content FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id " +
+    " WHERE ss.cluster_id=q.cluster_id ORDER BY LENGTH(COALESCE(r.content,'')) DESC LIMIT 1) AS preview, " +
+    "(SELECT COUNT(*) FROM story_sources ss WHERE ss.cluster_id=q.cluster_id) AS source_count, " +
+    "(SELECT group_concat(DISTINCT r.source_name) FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id " +
+    " WHERE ss.cluster_id=q.cluster_id) AS source_names " +
     "FROM editorial_queue q LEFT JOIN story_clusters c ON c.id=q.cluster_id " +
-    "WHERE q.status IN ('pending','approved') ORDER BY q.created_at DESC LIMIT 100"
+    "WHERE q.status='pending' ORDER BY q.created_at DESC LIMIT 100"
   ).all();
   return json({ ok: true, queue: results.map(row => {
     let notes = {};
     try { notes = JSON.parse(row.notes || "{}"); } catch {}
-    return { ...row, notes };
+    return { ...row, notes, source_names: row.source_names ? row.source_names.split(',') : [] };
   }) });
 }
 
@@ -59,6 +64,7 @@ async function reviewQueueItem(request, env, id, action) {
     "SELECT id, cluster_id, status, notes FROM editorial_queue WHERE id=?"
   ).bind(id).first();
   if (!item) return json({ ok: false, error: "Queue item not found" }, 404);
+  if (item.status !== "pending") return json({ ok: false, error: "Only pending items can be reviewed" }, 409);
   if (action === "reject") {
     await env.DB.batch([
       env.DB.prepare("UPDATE editorial_queue SET status='rejected', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id),
