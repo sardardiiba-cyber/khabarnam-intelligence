@@ -18,7 +18,12 @@ def utc_now() -> str:
 
 
 def d1_request(path: str, payload: dict) -> dict:
-    account, database, token = (os.environ[k] for k in ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN"))
+    account, database, token = (os.environ.get(k, "").strip() for k in
+                                ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN"))
+    if not all((account, database, token)):
+        raise RuntimeError("D1 credentials are incomplete; check the three GitHub Actions secrets.")
+    if any(any(ch.isspace() for ch in value) for value in (account, database)):
+        raise RuntimeError("D1 account/database identifiers contain whitespace; check secret values.")
     endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/{path}"
     request = urllib.request.Request(endpoint, data=json.dumps(payload).encode(), method="POST", headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json",
