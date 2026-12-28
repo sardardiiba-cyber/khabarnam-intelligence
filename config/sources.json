@@ -105,10 +105,12 @@
       "name": "تسنیم",
       "kind": "publisher",
       "category": "general-news",
-      "status": "approved-source-list",
-      "url": "",
-      "enabled": false,
-      "adapter": "rss"
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.tasnimnews.com/fa/rss/feed/0/8/0/%D9%85%D9%87%D9%85%D8%AA%D8%B1%DB%8C%D9%86-%D8%A7%D8%AE%D8%A8%D8%A7%D8%B1-%D8%AA%D8%B3%D9%86%DB%8C%D9%85",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
     },
     {
       "id": "publisher-08",
@@ -195,10 +197,12 @@
       "name": "باشگاه خبرنگاران جوان",
       "kind": "publisher",
       "category": "general-news",
-      "status": "approved-source-list",
-      "url": "",
-      "enabled": false,
-      "adapter": "rss"
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.yjc.ir/fa/rss/allnews",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
     },
     {
       "id": "publisher-17",
@@ -259,10 +263,13 @@
       "kind": "messenger-channel",
       "platform": "eitaa",
       "category": "messenger-news",
-      "status": "pending-live-collector-verification",
+      "status": "user-selected-live-test-pending",
       "url": "https://eitaa.com/irane_bidar",
-      "enabled": false,
-      "adapter": "eitaa-public"
+      "enabled": true,
+      "adapter": "eitaa-public",
+      "country_code": "IR",
+      "country_verified": true,
+      "user_selected": true
     },
     {
       "id": "eitaa-bidariymelat",
@@ -270,10 +277,13 @@
       "kind": "messenger-channel",
       "platform": "eitaa",
       "category": "messenger-news",
-      "status": "pending-live-collector-verification",
+      "status": "user-selected-live-test-pending",
       "url": "https://eitaa.com/bidariymelat",
-      "enabled": false,
-      "adapter": "eitaa-public"
+      "enabled": true,
+      "adapter": "eitaa-public",
+      "country_code": "IR",
+      "country_verified": true,
+      "user_selected": true
     },
     {
       "id": "platform-telegram",
@@ -328,6 +338,78 @@
       "url": "",
       "enabled": false,
       "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-isna",
+      "name": "خبرگزاری ایسنا",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.isna.ir/rss",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
+    },
+    {
+      "id": "publisher-mehr",
+      "name": "خبرگزاری مهر",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.mehrnews.com/rss",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
+    },
+    {
+      "id": "publisher-khabaronline",
+      "name": "خبرآنلاین",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.khabaronline.ir/rss",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
+    },
+    {
+      "id": "publisher-tabnak",
+      "name": "تابناک",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.tabnak.ir/fa/rss/allnews",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
+    },
+    {
+      "id": "publisher-asriran",
+      "name": "عصر ایران",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.asriran.com/fa/rss/allnews",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
+    },
+    {
+      "id": "publisher-irna",
+      "name": "خبرگزاری جمهوری اسلامی (ایرنا)",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.irna.ir/rss/tp/20",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
     }
   ]
 }
