@@ -1,6 +1,11 @@
 name: Collect news
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'config/sources.json'
+      - 'src/collector.py'
   workflow_dispatch:
   schedule:
     - cron: "*/5 * * * *"
