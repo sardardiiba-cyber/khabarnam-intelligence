@@ -5,10 +5,10 @@ Deploy `service/worker.js` as a separate Cloudflare Worker. It is not the existi
 ## Bindings and secrets
 
 - D1 binding: `DB` -> the Khabarnam Intelligence D1 database.
-- Secret: `ADMIN_API_TOKEN` -> a long random token.
-- Secret: `TELEGRAM_WEBHOOK_SECRET` -> Telegram webhook secret token.
+- Secret: `ADMIN_API_TOKEN` -> a long random token. Add it as a GitHub repository Actions secret with the same name before running the deployment workflow; the workflow installs it on the Worker.
+- Secret: `TELEGRAM_WEBHOOK_SECRET` -> optional Telegram webhook secret token. Add it as a GitHub repository Actions secret only if Telegram webhook intake is being configured; the workflow installs it when present.
 
-Run the manual GitHub Actions workflow **Deploy intelligence service** after creating the D1 database and adding the required secrets. It first runs the idempotent D1 migration runner, then deploys the Worker and static admin page.
+Run the manual GitHub Actions workflow **Deploy intelligence service** after creating the D1 database and adding `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `CF_D1_API_TOKEN`, `CF_D1_DATABASE_ID`, and `ADMIN_API_TOKEN` as repository Actions secrets. It first runs the idempotent D1 migration runner, then deploys the Worker and static admin page.
 - Optional variable: `ENVIRONMENT=production`.
 
 `wrangler.toml` serves `admin/index.html` as Worker static assets at `/` and `/admin`. The admin page keeps the token only in page memory.
