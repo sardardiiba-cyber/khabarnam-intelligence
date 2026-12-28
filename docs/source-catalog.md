@@ -51,10 +51,10 @@ Telegram has an optional webhook adapter in this repository. A bot must be added
 
 - Cooking / آشپزی — collection registered; individual sources are not yet specified.
 
-## Exclusions
+## Exclusions and geographic scope
 
-BBC and BBC Persian are prohibited and must not be added, fetched, or recommended.
+Only news publishers, websites, channels, and news feeds based in Iran are eligible. All Persian-language news media based outside Iran are prohibited, regardless of editorial position or platform. BBC Persian, Iran International, Manoto, Voice of America Persian, and all other Persian-language news outlets and channels based outside Iran must not be searched for, recommended, registered, fetched, or activated.
 
 ## Activation policy
 
-All sources stay disabled until a working endpoint and a permitted access method are verified. The collector does not infer a feed URL from a homepage. The registry can accept more publishers, app sources, public channels, feeds, or topic collections without a fixed count limit.
+A source must have a verified endpoint, permitted access method, and verified Iran-based status before activation. The collector must not infer a feed URL from a homepage. Unverified entries remain disabled. The registry can accept more Iran-based publishers, app sources, public channels, feeds, or topic collections without a fixed count limit.
