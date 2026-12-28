@@ -315,9 +315,9 @@ def is_non_news_item(title: str, url: str, content: str = "") -> bool:
         "خودرو", "خودروها", "گوشی", "موبایل", "تلفن همراه", "فال", "سرگرمی",
         "آگهی", "نیازمندی", "فروشگاه"
     }
-    if any(segment in blocked_segments for segment in segments):
-        return True
-    return False
+    # Category landing pages end at the blocked section slug. Keep article
+    # detail pages nested below it (e.g. /car/news/story-123).
+    return bool(segments and segments[-1] in blocked_segments)
 
 
 def parse_public_html(data: bytes, source: dict) -> list[dict]:
