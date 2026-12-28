@@ -45,10 +45,12 @@
       "name": "روزنامه کیهان",
       "kind": "publisher",
       "category": "general-news",
-      "status": "approved-source-list",
-      "url": "",
-      "enabled": false,
-      "adapter": "rss"
+      "status": "candidate-live-fetch-test",
+      "url": "https://kayhan.ir/fa/rss/allnews",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
     },
     {
       "id": "publisher-02",
