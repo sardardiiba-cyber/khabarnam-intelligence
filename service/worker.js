@@ -38,6 +38,67 @@ async function feed(request, env) {
   });
 }
 
+
+async function adminQueue(request, env) {
+  if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
+  const { results = [] } = await env.DB.prepare(
+    "SELECT q.id, q.cluster_id, q.status, q.confidence, q.notes, q.created_at, c.title " +
+    "FROM editorial_queue q LEFT JOIN story_clusters c ON c.id=q.cluster_id " +
+    "WHERE q.status IN ('pending','approved') ORDER BY q.created_at DESC LIMIT 100"
+  ).all();
+  return json({ ok: true, queue: results.map(row => {
+    let notes = {};
+    try { notes = JSON.parse(row.notes || "{}"); } catch {}
+    return { ...row, notes };
+  }) });
+}
+
+async function reviewQueueItem(request, env, id, action) {
+  if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
+  const item = await env.DB.prepare(
+    "SELECT id, cluster_id, status, notes FROM editorial_queue WHERE id=?"
+  ).bind(id).first();
+  if (!item) return json({ ok: false, error: "Queue item not found" }, 404);
+  if (action === "reject") {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE editorial_queue SET status='rejected', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id),
+      env.DB.prepare("UPDATE story_clusters SET status='rejected', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.cluster_id)
+    ]);
+    return json({ ok: true, status: "rejected" });
+  }
+  if (action !== "publish") return json({ ok: false, error: "Unknown action" }, 400);
+  if (item.status === "published") return json({ ok: false, error: "Already published" }, 409);
+
+  const { results = [] } = await env.DB.prepare(
+    "SELECT r.title, r.content, r.source_name, r.published_at, r.fetched_at " +
+    "FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id " +
+    "WHERE ss.cluster_id=? ORDER BY COALESCE(r.published_at,r.fetched_at) DESC"
+  ).bind(item.cluster_id).all();
+  if (!results.length) return json({ ok: false, error: "No source records in this story cluster" }, 409);
+  let notes = {};
+  try { notes = JSON.parse(item.notes || "{}"); } catch {}
+  const title = results[0].title || "خبر بدون تیتر";
+  const body = results.map(row => row.content || "").sort((a,b) => b.length-a.length)[0] || "";
+  const summary = body.slice(0, 420);
+  const sourceNames = [...new Set(results.map(row => row.source_name).filter(Boolean))];
+  const publishedAt = results.map(row => row.published_at || row.fetched_at).sort().reverse()[0];
+  const firstSeenAt = results.map(row => row.fetched_at).sort()[0];
+  const importance = Number(notes.importance || 0.25);
+  const feedId = item.cluster_id;
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO published_feed (id, cluster_id, title, summary, body, source_names, published_at, first_seen_at, importance, revision, status) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'published') " +
+      "ON CONFLICT(id) DO UPDATE SET title=excluded.title, summary=excluded.summary, body=excluded.body, " +
+      "source_names=excluded.source_names, published_at=excluded.published_at, importance=excluded.importance, " +
+      "revision=published_feed.revision+1, status='published'"
+    ).bind(feedId, item.cluster_id, title, summary, body, JSON.stringify(sourceNames), publishedAt, firstSeenAt, importance),
+    env.DB.prepare("UPDATE editorial_queue SET status='published', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(id),
+    env.DB.prepare("UPDATE story_clusters SET status='published', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(item.cluster_id)
+  ]);
+  return json({ ok: true, status: "published", feed_id: feedId });
+}
+
 async function adminSources(request, env) {
   if (!authorized(request, env)) return json({ ok: false, error: "Unauthorized" }, 401);
   if (request.method === "GET") {
@@ -100,6 +161,9 @@ export default {
       if (url.pathname === "/webhooks/telegram" && request.method === "POST") return await telegramWebhook.fetch(request, env);
       if (url.pathname === "/api/feed" && request.method === "GET") return await feed(request, env);
       if (url.pathname === "/api/admin/sources") return await adminSources(request, env);
+      if (url.pathname === "/api/admin/queue" && request.method === "GET") return await adminQueue(request, env);
+      const queueMatch = url.pathname.match(/^\/api\/admin\/queue\/([a-z0-9-]+)\/(publish|reject)$/);
+      if (queueMatch && request.method === "POST") return await reviewQueueItem(request, env, queueMatch[1], queueMatch[2]);
       const match = url.pathname.match(/^\/api\/admin\/sources\/([a-z0-9-]+)$/);
       if (match && request.method === "PATCH") return await updateSource(request, env, match[1]);
       return json({ ok: false, error: "Not Found" }, 404);
