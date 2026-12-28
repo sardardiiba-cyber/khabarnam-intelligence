@@ -69,6 +69,13 @@ th,td{text-align:right;padding:10px;border-bottom:1px solid #e5eaf0;vertical-ali
     <table><thead><tr><th>نام</th><th>نوع</th><th>نشانی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="sources"></tbody></table>
   </div>
 </section>
+<section class="panel">
+  <h2>صف انتشار / بررسی خبرها</h2>
+  <p class="muted">خبرهای گردآوری‌شده ابتدا در صف بررسی قرار می‌گیرند. فقط با تأیید مدیر وارد فید عمومی می‌شوند.</p>
+  <div class="table-wrap">
+    <table><thead><tr><th>تیتر</th><th>تعداد منابع</th><th>امتیاز اطمینان</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="queue"></tbody></table>
+  </div>
+</section>
 <script>
 const $=id=>document.getElementById(id);
 let sources=[];
@@ -92,7 +99,23 @@ function render(){
   td.append(button);tr.append(td);body.append(tr);
  }
 }
-async function load(){try{const data=await api("/api/admin/sources");sources=data.sources||[];render();say("فهرست منابع به‌روزرسانی شد.");}catch(e){say(e.message,true)}}
+function renderQueue(items){
+ const body=$("queue");body.replaceChildren();
+ for(const item of items){
+  const tr=document.createElement("tr");
+  const title=document.createElement("td");title.textContent=item.title||item.cluster_id;tr.append(title);
+  const count=document.createElement("td");count.textContent=String(item.notes?.source_count||0);tr.append(count);
+  const confidence=document.createElement("td");confidence.textContent=String(item.confidence??"—");tr.append(confidence);
+  const status=document.createElement("td");status.textContent=item.status;tr.append(status);
+  const actions=document.createElement("td");
+  const publish=document.createElement("button");publish.textContent="تأیید و انتشار";
+  publish.addEventListener("click",async()=>{try{await api("/api/admin/queue/"+encodeURIComponent(item.id)+"/publish",{method:"POST",body:"{}"});await load();say("خبر در فید عمومی منتشر شد.");}catch(e){say(e.message,true)}});
+  const reject=document.createElement("button");reject.className="secondary";reject.textContent="رد خبر";
+  reject.addEventListener("click",async()=>{try{await api("/api/admin/queue/"+encodeURIComponent(item.id)+"/reject",{method:"POST",body:"{}"});await load();say("خبر رد شد.");}catch(e){say(e.message,true)}});
+  actions.append(publish,reject);tr.append(actions);body.append(tr);
+ }
+}
+async function load(){try{const data=await api("/api/admin/sources");sources=data.sources||[];render();const q=await api("/api/admin/queue");renderQueue(q.queue||[]);say("فهرست منابع و صف بررسی به‌روزرسانی شد.");}catch(e){say(e.message,true)}}
 $("load").addEventListener("click",load);
 $("source-form").addEventListener("submit",async e=>{
  e.preventDefault();const f=new FormData(e.currentTarget);
