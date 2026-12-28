@@ -47,21 +47,21 @@ export default {
 
     await env.DB.batch([
       env.DB.prepare(
-        \`INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
+        `INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
          VALUES (?, ?, 'messenger-channel', 'messenger-news', 'active-webhook', ?, 'telegram-webhook', 1, ?)
          ON CONFLICT(id) DO UPDATE SET name=excluded.name, endpoint=excluded.endpoint,
-         status=excluded.status, enabled=1, updated_at=excluded.updated_at\`
+         status=excluded.status, enabled=1, updated_at=excluded.updated_at`
       ).bind(sourceId, channelTitle, sourceUrl, fetchedAt),
       env.DB.prepare(
-        \`INSERT INTO messenger_updates
+        `INSERT INTO messenger_updates
          (update_id, platform, channel_id, channel_title, message_id, message_date, text, media_json, raw_payload, received_at)
          VALUES (?, 'telegram', ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT DO UPDATE SET channel_title=excluded.channel_title, message_date=excluded.message_date,
          text=excluded.text, media_json=excluded.media_json, raw_payload=excluded.raw_payload,
-         received_at=excluded.received_at\`
+         received_at=excluded.received_at`
       ).bind(update.update_id, chatId, channelTitle, String(message.message_id), publishedAt, text, media, raw, fetchedAt),
       env.DB.prepare(
-        \`INSERT INTO raw_items
+        `INSERT INTO raw_items
          (id, source_id, source_name, canonical_url, title, content, published_at, fetched_at,
           content_hash, raw_payload, original_publisher, media_json)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -69,7 +69,7 @@ export default {
           title=excluded.title, content=excluded.content, published_at=excluded.published_at,
           fetched_at=excluded.fetched_at, content_hash=excluded.content_hash,
           raw_payload=excluded.raw_payload, original_publisher=excluded.original_publisher,
-          media_json=excluded.media_json\`
+          media_json=excluded.media_json`
       ).bind(itemId, sourceId, channelTitle, publicLink, title, text, publishedAt, fetchedAt,
         digest, raw, channelTitle, media)
     ]);
