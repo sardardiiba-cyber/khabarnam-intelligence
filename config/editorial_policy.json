@@ -57,5 +57,19 @@
     "do_not_bypass_login_or_access_controls": true,
     "exclude_channel_bio_and_profile_metadata": true,
     "accept_only_individual_post_links_with_message_ids": true
+  },
+  "performance": {
+    "priority": "low-latency-ingestion-processing-and-publication",
+    "rss_poll_interval_seconds": 300,
+    "process_successful_sources_without_waiting_for_failed_sources": true,
+    "bounded_source_timeout_seconds": 12,
+    "retry_count": 1,
+    "parallel_source_fetching": true,
+    "parallel_source_fetch_limit": 10,
+    "avoid_repeated_manual_approval_for_technically_valid_items": true,
+    "publish_immediately_after_technical_validation": true,
+    "human_review_only_for": "the existing hold_for_human_review_only_for conditions",
+    "latency_measurement_required": true,
+    "never_trade_source_attribution_or_content_integrity_for_speed": true
   }
 }
