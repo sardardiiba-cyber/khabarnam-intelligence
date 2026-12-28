@@ -15,6 +15,41 @@ function authorized(request, env) {
   return Boolean(expected && supplied && supplied === expected);
 }
 
+async function processMessengerBacklog(env) {
+  const { results = [] } = await env.DB.prepare(
+    "SELECT r.id, r.source_id, r.source_name, r.canonical_url, r.title, r.content, r.published_at, r.fetched_at, r.content_hash " +
+    "FROM raw_items r JOIN sources s ON s.id=r.source_id LEFT JOIN story_sources ss ON ss.raw_item_id=r.id " +
+    "WHERE ss.raw_item_id IS NULL AND s.kind='messenger-channel' AND s.enabled=1 ORDER BY r.fetched_at ASC LIMIT 100"
+  ).all();
+  let published = 0, skipped = 0;
+  for (const item of results) {
+    const title = String(item.title || '').trim(), body = String(item.content || '').trim(), url = String(item.canonical_url || '');
+    if (title.length < 8 || body.length < 30 || !/^https?:\/\//i.test(url) ||
+        /(?:^|\/)(?:category|tag|archive|search|shop|store|classifieds|horoscope|fortune)(?:\/|$)/i.test(url) ||
+        /(?:فال|طالع‌بینی|نیازمندی|آگهی فروش|فروشگاه اینترنتی)/i.test(title)) { skipped++; continue; }
+    const digest = String(item.content_hash || item.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+    const clusterId = 'live-' + digest, queueId = 'liveq-' + digest;
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO story_clusters (id,title,created_at,updated_at,status) VALUES (?,?,?,?, 'pending')").bind(clusterId,title,item.fetched_at,item.fetched_at),
+      env.DB.prepare("INSERT OR IGNORE INTO story_sources (cluster_id,raw_item_id) VALUES (?,?)").bind(clusterId,item.id),
+      env.DB.prepare("INSERT OR IGNORE INTO editorial_queue (id,cluster_id,status,confidence,notes,created_at,updated_at) VALUES (?,?,'pending',1,?,?,?)").bind(queueId,clusterId,JSON.stringify({route:'cloudflare-live',technical_validation:true}),item.fetched_at,item.fetched_at)
+    ]);
+    const { results: linked = [] } = await env.DB.prepare("SELECT r.title,r.content,r.source_name,r.canonical_url,r.published_at,r.fetched_at FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id WHERE ss.cluster_id=?").bind(clusterId).all();
+    const names = [...new Set(linked.map(x => x.source_name).filter(Boolean))];
+    const urls = linked.filter(x => x.source_name && /^https?:\/\//i.test(x.canonical_url || '')).map(x => ({name:x.source_name,url:x.canonical_url}));
+    const best = [...linked].sort((a,b) => String(b.content || '').length - String(a.content || '').length)[0];
+    const dates = linked.map(x => x.published_at || x.fetched_at).filter(Boolean).sort();
+    const firstSeen = linked.map(x => x.fetched_at).filter(Boolean).sort()[0] || item.fetched_at;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO published_feed (id,cluster_id,title,summary,body,source_names,source_urls,published_at,first_seen_at,importance,revision,status) VALUES (?,?,?,?,?,?,?,?,?,0.25,1,'published') ON CONFLICT(id) DO UPDATE SET source_names=excluded.source_names,source_urls=excluded.source_urls").bind(clusterId,clusterId,best?.title || title,String(best?.content || body).slice(0,420),best?.content || body,JSON.stringify(names),JSON.stringify(urls),dates[dates.length-1] || item.published_at || item.fetched_at,firstSeen),
+      env.DB.prepare("UPDATE editorial_queue SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(queueId),
+      env.DB.prepare("UPDATE story_clusters SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(clusterId)
+    ]);
+    published++;
+  }
+  console.log(JSON.stringify({component:'messenger-live-processor',fetched:results.length,published,skipped}));
+  return {fetched:results.length,published,skipped};
+}
 async function feed(request, env) {
   const url = new URL(request.url);
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 50)));
@@ -177,10 +212,11 @@ async function updateSource(request, env, id) {
 }
 
 export default {
-  async fetch(request, env) {
+  async scheduled(controller, env, ctx) { ctx.waitUntil(processMessengerBacklog(env).catch(error => console.error("Scheduled messenger processing failed", error))); },
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
-      if (url.pathname === "/webhooks/telegram" && request.method === "POST") return await telegramWebhook.fetch(request, env);
+      if (url.pathname === "/webhooks/telegram" && request.method === "POST") { const response = await telegramWebhook.fetch(request, env); if (response.ok && ctx) ctx.waitUntil(processMessengerBacklog(env).catch(error => console.error("Messenger processing failed", error))); return response; }
       if (url.pathname === "/api/feed" && request.method === "GET") return await feed(request, env);
       if (url.pathname === "/api/admin/sources") return await adminSources(request, env);
       if (url.pathname === "/api/admin/queue" && request.method === "GET") return await adminQueue(request, env);
