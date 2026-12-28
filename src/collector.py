@@ -89,6 +89,8 @@ def d1_credentials() -> tuple[str, str, str]:
     if not all(values):
         raise RuntimeError("D1 credentials are incomplete; check the three GitHub Actions secrets.")
     account, database, token = values
+    if not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", database):
+        raise RuntimeError("CF_D1_DATABASE_ID must be the D1 database UUID from Cloudflare Dashboard.")
     return account, database, token
 
 
@@ -135,7 +137,7 @@ def sync_source_registry() -> None:
             [source["id"], source["name"], source.get("kind", "publisher"),
              source.get("category", "general-news"), source.get("status", "needs-verification"),
              source.get("url") or None, source.get("adapter", "rss"),
-             1 if source.get("enabled") else 0],
+             1 if source_is_collectable(source) else 0],
         )
 
 
