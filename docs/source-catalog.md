@@ -53,6 +53,10 @@ The following Iran-based publisher feeds have documented RSS endpoints and are c
 
 The فارس RSS endpoint was found listed as https://farsnews.ir/rss, but an independent feed monitor reported that it was not responding; it remains disabled pending a working endpoint. The remaining originally approved publishers stay registered and disabled until their own endpoints and permitted access methods are verified. No overseas Persian-language outlet is eligible.
 
+## Additional source discovered for live testing
+
+- خبرگزاری کار ایران (ایلنا) — https://www.ilna.ir/feeds/ (endpoint reported as working by an RSS feed monitor; awaiting collector/D1 confirmation)
+
 ## User-specified Eitaa channels
 
 - ایران بیدار — https://eitaa.com/irane_bidar
