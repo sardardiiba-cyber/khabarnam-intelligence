@@ -90,7 +90,7 @@ async function reviewQueueItem(request, env, id, action) {
   if (item.status === "published") return json({ ok: false, error: "Already published" }, 409);
 
   const { results = [] } = await env.DB.prepare(
-    "SELECT r.title, r.content, r.source_name, r.published_at, r.fetched_at " +
+    "SELECT r.title, r.content, r.source_name, r.canonical_url, r.published_at, r.fetched_at " +
     "FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id " +
     "WHERE ss.cluster_id=? ORDER BY COALESCE(r.published_at,r.fetched_at) DESC"
   ).bind(item.cluster_id).all();
@@ -101,7 +101,7 @@ async function reviewQueueItem(request, env, id, action) {
   const body = results.map(row => row.content || "").sort((a,b) => b.length-a.length)[0] || "";
   const summary = body.slice(0, 420);
   const sourceNames = [...new Set(results.map(row => row.source_name).filter(Boolean))];
-  const sourceUrls = results.map(row => ({ name: row.source_name, url: row.canonical_url })).filter(row => row.name && /^https?:\\/\\//i.test(row.url || ""));
+  const sourceUrls = results.map(row => ({ name: row.source_name, url: row.canonical_url })).filter(row => row.name && /^https?:\/\//i.test(row.url || ""));
   const publishedAt = results.map(row => row.published_at || row.fetched_at).sort().reverse()[0];
   const firstSeenAt = results.map(row => row.fetched_at).sort()[0];
   const importance = Number(notes.importance || 0.25);
