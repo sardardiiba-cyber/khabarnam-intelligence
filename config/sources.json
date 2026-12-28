@@ -55,10 +55,12 @@
       "name": "مشرق",
       "kind": "publisher",
       "category": "general-news",
-      "status": "approved-source-list",
-      "url": "",
-      "enabled": false,
-      "adapter": "rss"
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.mashreghnews.ir/rss",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
     },
     {
       "id": "publisher-03",
@@ -177,10 +179,12 @@
       "name": "خبرگزاری دانشجو",
       "kind": "publisher",
       "category": "general-news",
-      "status": "approved-source-list",
-      "url": "",
-      "enabled": false,
-      "adapter": "rss"
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://snn.ir/fa/rss/allnews",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
     },
     {
       "id": "publisher-15",
@@ -406,6 +410,18 @@
       "category": "general-news",
       "status": "endpoint-discovered-live-test-pending",
       "url": "https://www.irna.ir/rss/tp/20",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
+    },
+    {
+      "id": "publisher-hamshahri",
+      "name": "همشهری آنلاین",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.hamshahrionline.ir/rss",
       "enabled": true,
       "adapter": "rss",
       "country_code": "IR",
