@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "identity": {
+    "role": "neutral_news_aggregator",
+    "editorial_judgement": false,
+    "political_or_ideological_bias": false,
+    "creates_original_reporting_or_analysis": false,
+    "responsibility": "The originating website, publisher, news agency, or user-selected channel is responsible for its own text, reports, claims, and analysis.",
+    "khabarnam_role": "Collect, technically process, attribute, organize, and display content from approved sources in one place."
+  },
+  "publication": {
+    "target": "automatic",
+    "requires_editorial_opinion": false,
+    "preserve_source_attribution": true,
+    "preserve_original_url": true,
+    "preserve_meaning_and_quotes": true,
+    "do_not_rewrite_claims_as_khabarnam_statements": true,
+    "hold_for_human_review_only_for": [
+      "missing_or_invalid_source_attribution",
+      "unsafe_or_broken_extraction",
+      "malformed_or_empty_content",
+      "uncertain_duplicate_merge"
+    ],
+    "technical_checks_only": true
+  },
+  "ranking": {
+    "diversify_sources": true,
+    "recent_window_size": 10,
+    "target_unique_sources_in_window": 10,
+    "max_consecutive_items_from_same_source": 1,
+    "fallback": "If fewer than ten eligible sources have fresh items, publish available items without fabricating diversity; preserve recency as the secondary ordering criterion.",
+    "preserve_recency": true
+  },
+  "content_extraction": {
+    "remove_html_and_scripts": true,
+    "remove_layout_and_decoration_artifacts": true,
+    "remove_repeated_separator_runs": true,
+    "remove_promotional_join_follow_subscribe_footer_lines": true,
+    "remove_decorative_emoji_only": true,
+    "preserve_emojis_inside_meaningful_sentences": true,
+    "preserve_links_to_original_source": true,
+    "preserve_source_media_references": true,
+    "never_infer_missing_text": true
+  },
+  "messengers": {
+    "only_user_selected_channels": true,
+    "platform_support_is_not_channel_approval": true,
+    "retain_channel_name_and_message_link": true,
+    "retain_message_timestamp_when_available": true,
+    "do_not_bypass_login_or_access_controls": true
+  }
+}
