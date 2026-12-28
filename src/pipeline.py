@@ -41,7 +41,10 @@ def query(sql: str, params: list | None = None) -> dict:
 
 
 def batch(statements: list[dict]) -> dict:
-    return d1_request("batch", statements)
+    # Cloudflare D1 exposes single-statement /query, not a /batch route.
+    # Preserve the pipeline's statement ordering and return per-statement results.
+    return {"result": [query(statement["sql"], statement.get("params", []))
+                       for statement in statements]}
 
 
 def main() -> int:
