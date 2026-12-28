@@ -152,8 +152,9 @@ async function updateSource(request, env, id) {
   const endpoint = body.endpoint === undefined ? (current.endpoint || "") : String(body.endpoint).trim();
   const status = body.verified === true ? "verified" : (body.verified === false ? "needs-verification" : current.status);
   const enabled = body.enabled === undefined ? current.enabled : (body.enabled ? 1 : 0);
+  const verifiedStatus = status === "verified" || status === "verified-live-fetch";
   if (isForbiddenSource(name, endpoint)) return json({ ok: false, error: "This source is excluded by project policy" }, 403);
-  if (enabled && (status !== "verified" || !endpoint)) return json({ ok: false, error: "Verify the endpoint before enabling a source" }, 400);
+  if (enabled && (!verifiedStatus || !endpoint)) return json({ ok: false, error: "Verify the endpoint before enabling a source" }, 400);
   await env.DB.prepare(
     "UPDATE sources SET name=?, endpoint=?, status=?, enabled=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
   ).bind(name, endpoint || null, status, enabled, id).run();
