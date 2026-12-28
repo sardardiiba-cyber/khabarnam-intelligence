@@ -145,7 +145,7 @@ def main() -> int:
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count,
         inserted_count, error_count, details) VALUES (?, ?, ?, ?, ?, ?, 0, ?)""",
         [run_id, started, utc_now(), "editorial-prepared", len(result_rows), processed,
-         json.dumps({"clusters": len(clusters), "published_automatically": False, "excluded_non_news": len(excluded_rows)}})],
+         json.dumps({"clusters": len(clusters), "published_automatically": False, "excluded_non_news": len(excluded_rows)})],
     )
     print(json.dumps({"run_id": run_id, "raw_items": len(result_rows),
                       "clusters_created_or_confirmed": len(clusters),
