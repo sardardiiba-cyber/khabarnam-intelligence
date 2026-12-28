@@ -13,10 +13,12 @@
 - Source-management admin API and browser panel, with endpoint-verification gate before activation.
 - Read-only public feed API for already-published items.
 - Unit-test and validation workflow.
+- Idempotent D1 migration runner and manual Cloudflare deploy workflow.
+- Unified Worker serves the admin panel, protected source/queue management API, public published-feed API and Telegram webhook.
 
 ## Still requires configuration or implementation
 
-- D1 database creation, migrations and GitHub Actions secrets.
+- D1 database creation, GitHub Actions secrets and manual service deployment.
 - Verification of feed endpoints for the 18 publisher entries and news applications.
 - Live end-to-end testing of the two Eitaa channels; the public HTML adapter remains experimental.
 - Telegram webhook deployment, bot token and channel membership.
