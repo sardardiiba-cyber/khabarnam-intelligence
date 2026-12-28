@@ -2,14 +2,14 @@
   "version": 3,
   "description": "Open-ended source registry; approved publishers, news apps, messenger channels and topic feeds are separate intake types.",
   "max_items_per_source": 50,
-  "global_concurrency": 6,
+  "global_concurrency": 10,
   "per_host_concurrency": 2,
   "http": {
-    "timeout_seconds": 20,
+    "timeout_seconds": 12,
     "max_response_bytes": 3000000,
-    "retries": 3,
-    "backoff_base_seconds": 2,
-    "backoff_max_seconds": 90,
+    "retries": 1,
+    "backoff_base_seconds": 1,
+    "backoff_max_seconds": 8,
     "user_agent": "KhabarnamIntelligence/0.2"
   },
   "policies": {
