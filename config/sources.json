@@ -426,6 +426,18 @@
       "adapter": "rss",
       "country_code": "IR",
       "country_verified": true
+    },
+    {
+      "id": "publisher-ilna",
+      "name": "خبرگزاری کار ایران (ایلنا)",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "endpoint-discovered-live-test-pending",
+      "url": "https://www.ilna.ir/feeds/",
+      "enabled": true,
+      "adapter": "rss",
+      "country_code": "IR",
+      "country_verified": true
     }
   ]
 }
