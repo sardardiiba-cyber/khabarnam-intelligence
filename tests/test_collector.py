@@ -50,6 +50,9 @@ class CollectorTests(unittest.TestCase):
         self.assertIsNone(collector.item_from_parts(source, "خودرو", "https://example.com/category/car"))
         self.assertIsNone(collector.item_from_parts(source, "فال امروز", "https://example.com/fortune/today"))
         self.assertIsNotNone(collector.item_from_parts(source, "افزایش تولید خودرو در کشور", "https://example.com/news/123"))
+        self.assertIsNotNone(collector.item_from_parts(source, "افزایش تولید خودرو در کشور", "https://example.com/car/news/story-123"))
+        self.assertIsNotNone(collector.item_from_parts(source, "معرفی گوشی جدید", "https://example.com/mobile/news/phone-123"))
+        self.assertIsNone(collector.item_from_parts(source, "خودرو", "https://example.com/car"))
 
     def test_source_activation_requires_verified_iran_country(self):
         base = {"enabled": True, "url": "https://example.ir/feed", "kind": "publisher",
