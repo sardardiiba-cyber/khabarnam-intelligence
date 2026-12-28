@@ -45,13 +45,10 @@ export default {
     const media = JSON.stringify(attachments);
     const sourceUrl = message.chat.username ? "https://t.me/" + message.chat.username : publicLink;
 
+    const approved = await env.DB.prepare("SELECT id FROM sources WHERE id=? AND kind='messenger-channel' AND adapter='telegram-webhook' AND enabled=1").bind(sourceId).first();
+    if (!approved) return Response.json({ ok: true, ignored: true, reason: "channel-not-user-approved" });
+
     await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
-         VALUES (?, ?, 'messenger-channel', 'messenger-news', 'active-webhook', ?, 'telegram-webhook', 1, ?)
-         ON CONFLICT(id) DO UPDATE SET name=excluded.name, endpoint=excluded.endpoint,
-         status=excluded.status, enabled=1, updated_at=excluded.updated_at`
-      ).bind(sourceId, channelTitle, sourceUrl, fetchedAt),
       env.DB.prepare(
         `INSERT INTO messenger_updates
          (update_id, platform, channel_id, channel_title, message_id, message_date, text, media_json, raw_payload, received_at)
