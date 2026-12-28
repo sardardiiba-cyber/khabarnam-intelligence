@@ -6,7 +6,7 @@ Independent, extensible ingestion and editorial-preparation engine for the Khaba
 
 The registry is open-ended, not limited to 18 entries. It includes the 18 user-approved publishers, news applications/aggregators (Khabarfori, Akharin Khabar, Bartarinha), two user-specified Eitaa channels, platform slots for Telegram/Rubika/Bale/Virasti, and a cooking topic collection. See [the full source catalog](docs/source-catalog.md).
 
-All entries are disabled until a working endpoint and permitted access method are verified. BBC and BBC Persian are excluded.
+At the latest live collector verification, 10 domestic publishers and the two user-selected Eitaa channels had successfully returned feed/post entries and been processed against D1. Tasnim remains enabled for retry but its host DNS failed in the last observed run; ILNA has been added for live testing. Other entries remain disabled until a working endpoint and permitted access method are verified. All Persian-language news media based outside Iran are excluded.
 
 ## Current pipeline
 
