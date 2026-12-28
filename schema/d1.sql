@@ -1,5 +1,20 @@
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS sources (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  category TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'needs-verification',
+  endpoint TEXT,
+  adapter TEXT,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_sources_kind_category ON sources(kind, category);
+
 CREATE TABLE IF NOT EXISTS source_state (
   source_id TEXT PRIMARY KEY,
   last_checked_at TEXT,
@@ -7,7 +22,8 @@ CREATE TABLE IF NOT EXISTS source_state (
   etag TEXT,
   last_modified TEXT,
   consecutive_failures INTEGER NOT NULL DEFAULT 0,
-  disabled_until TEXT
+  disabled_until TEXT,
+  FOREIGN KEY(source_id) REFERENCES sources(id)
 );
 
 CREATE TABLE IF NOT EXISTS raw_items (
@@ -21,7 +37,11 @@ CREATE TABLE IF NOT EXISTS raw_items (
   fetched_at TEXT NOT NULL,
   content_hash TEXT NOT NULL,
   raw_payload TEXT,
-  UNIQUE(source_id, canonical_url)
+  original_publisher TEXT,
+  discovery_source_id TEXT,
+  UNIQUE(source_id, canonical_url),
+  FOREIGN KEY(source_id) REFERENCES sources(id),
+  FOREIGN KEY(discovery_source_id) REFERENCES sources(id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_raw_items_fetched_at ON raw_items(fetched_at);
