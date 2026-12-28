@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مدیریت منابع خبرنام</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#172033;background:#f4f6fa}
+body{margin:0;padding:24px;max-width:1100px;margin-inline:auto}
+h1{font-size:22px}.muted{color:#64748b;font-size:13px}
+.panel{background:#fff;border:1px solid #dbe2ea;border-radius:12px;padding:16px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+label{display:grid;gap:6px;font-size:13px}
+input,select,button{font:inherit;padding:10px;border:1px solid #cbd5e1;border-radius:8px}
+button{cursor:pointer;background:#173c70;color:white;border:0}
+button.secondary{background:#e8eef6;color:#173c70}
+button:disabled{opacity:.5;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:10px;border-bottom:1px solid #e5eaf0;vertical-align:top}
+.status{white-space:nowrap}.danger{color:#b91c1c}
+#message{min-height:22px;color:#0f766e}
+@media(max-width:600px){body{padding:12px}.table-wrap{overflow:auto}}
+</style>
+</head>
+<body>
+<h1>مدیریت منابع خبرنام</h1>
+<p class="muted">منابع خبری، نرم‌افزارها، کانال‌ها و مجموعه‌های موضوعی را بدون محدودیت تعداد ثبت کن. منبع تا زمان تأیید نشانی و روش دریافت، غیرفعال می‌ماند.</p>
+<section class="panel">
+  <label>کلید مدیریت (ADMIN_API_TOKEN)
+    <input id="token" type="password" autocomplete="off" placeholder="کلید مدیریت را وارد کن">
+  </label>
+  <p class="muted">کلید فقط در حافظه همین صفحه استفاده می‌شود و در مرورگر ذخیره نمی‌شود.</p>
+  <button id="load">بارگذاری منابع</button>
+  <div id="message" role="status"></div>
+</section>
+<section class="panel">
+  <h2>افزودن منبع جدید</h2>
+  <form id="source-form">
+    <div class="grid">
+      <label>نام منبع<input name="name" required maxlength="180"></label>
+      <label>نوع منبع
+        <select name="kind">
+          <option value="publisher">پایگاه خبری / ناشر</option>
+          <option value="news-app-aggregator">نرم‌افزار / تجمیع‌کننده خبر</option>
+          <option value="messenger-channel">کانال پیام‌رسان</option>
+          <option value="topic-collection">مجموعه موضوعی</option>
+        </select>
+      </label>
+      <label>دسته‌بندی<input name="category" value="general-news" required></label>
+      <label>روش دریافت
+        <select name="adapter">
+          <option value="rss">RSS / Atom</option>
+          <option value="html">صفحه عمومی HTML</option>
+          <option value="eitaa-public">صفحه عمومی ایتا (آزمایشی)</option>
+          <option value="telegram-webhook">وب‌هوک تلگرام</option>
+          <option value="api">API رسمی</option>
+        </select>
+      </label>
+      <label>نشانی فید / کانال / API<input name="endpoint" type="url" placeholder="https://..."></label>
+      <label><span>تأیید دستی نشانی و روش دریافت</span><input name="verified" type="checkbox" value="yes"></label>
+    </div>
+    <p class="muted">ثبت منبع به‌صورت پیش‌فرض آن را فعال نمی‌کند. برای فعال‌سازی، نشانی باید تأیید شده باشد.</p>
+    <button type="submit">ثبت منبع</button>
+  </form>
+</section>
+<section class="panel">
+  <h2>فهرست منابع</h2>
+  <div class="table-wrap">
+    <table><thead><tr><th>نام</th><th>نوع</th><th>نشانی</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="sources"></tbody></table>
+  </div>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+let sources=[];
+function headers(){return {"Authorization":"Bearer "+$("token").value,"Content-Type":"application/json"}}
+function say(text,error=false){$("message").textContent=text;$("message").className=error?"danger":""}
+async function api(path,options={}){const r=await fetch(path,{...options,headers:{...headers(),...(options.headers||{})}});const data=await r.json();if(!r.ok)throw new Error(data.error||"درخواست ناموفق بود");return data}
+function render(){
+ const body=$("sources");body.replaceChildren();
+ for(const s of sources){
+  const tr=document.createElement("tr");
+  for(const value of [s.name,s.kind,s.endpoint||"—",s.status+(s.enabled?" · فعال":" · غیرفعال")]){
+   const td=document.createElement("td");td.textContent=value;tr.append(td);
+  }
+  const td=document.createElement("td");
+  const button=document.createElement("button");button.className="secondary";button.textContent=s.enabled?"غیرفعال‌سازی":"فعال‌سازی";
+  button.disabled=!s.enabled&&!(s.status==="verified"&&s.endpoint);
+  button.addEventListener("click",async()=>{
+   try{await api("/api/admin/sources/"+encodeURIComponent(s.id),{method:"PATCH",body:JSON.stringify({enabled:!s.enabled})});await load();}
+   catch(e){say(e.message,true)}
+  });
+  td.append(button);tr.append(td);body.append(tr);
+ }
+}
+async function load(){try{const data=await api("/api/admin/sources");sources=data.sources||[];render();say("فهرست منابع به‌روزرسانی شد.");}catch(e){say(e.message,true)}}
+$("load").addEventListener("click",load);
+$("source-form").addEventListener("submit",async e=>{
+ e.preventDefault();const f=new FormData(e.currentTarget);
+ const body={name:f.get("name"),kind:f.get("kind"),category:f.get("category"),adapter:f.get("adapter"),endpoint:f.get("endpoint"),verified:f.get("verified")==="yes"};
+ try{await api("/api/admin/sources",{method:"POST",body:JSON.stringify(body)});e.currentTarget.reset();await load();say("منبع ثبت شد و تا تأیید نهایی غیرفعال می‌ماند.");}
+ catch(err){say(err.message,true)}
+});
+</script>
+</body>
+</html>
