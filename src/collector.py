@@ -60,11 +60,17 @@ def parse_time(value: str | None) -> str | None:
 
 
 def clean_text(value: str | None) -> str:
+    """Remove markup and common decorative/promotional clutter without rewriting the report."""
     if not value:
         return ""
+    value = re.sub(r"<(script|style)\b[^>]*>.*?</\1>", " ", value, flags=re.I | re.S)
     value = html.unescape(re.sub(r"<[^>]+>", " ", value))
-    return re.sub(r"\s+", " ", value).strip()
-
+    value = re.sub(r"(?m)^\s*[━─═_*•·]{3,}\s*$", " ", value)
+    value = re.sub(r"(?m)^\s*(?:برای عضویت|عضویت در کانال|کانال ما|ما را دنبال کنید|دنبال کنید|لینک کانال|ارسال به دوستان|بازنشر با ذکر منبع)\s*[:：]?.*$", " ", value, flags=re.I)
+    value = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]{2,}", " ", value)
+    value = re.sub(r"[ \t]+", " ", value)
+    value = re.sub(r"\n{3,}", "\n\n", value)
+    return value.strip()
 
 def canonicalize(url: str) -> str:
     parts = urllib.parse.urlsplit(url.strip())
