@@ -32,8 +32,6 @@ export default {
     const text = message.text || message.caption || "";
     const chatId = String(message.chat.id);
     const channelTitle = message.chat.title || message.chat.username || chatId;
-    const sourceId = "telegram-" + chatId.replace(/[^0-9-]/g, "");
-    const itemId = sourceId + "-" + String(message.message_id);
     const publishedAt = message.date ? new Date(message.date * 1000).toISOString() : new Date().toISOString();
     const fetchedAt = new Date().toISOString();
     const publicLink = message.chat.username
@@ -45,8 +43,10 @@ export default {
     const media = JSON.stringify(attachments);
     const sourceUrl = message.chat.username ? "https://t.me/" + message.chat.username : publicLink;
 
-    const approved = await env.DB.prepare("SELECT id FROM sources WHERE id=? AND kind='messenger-channel' AND adapter='telegram-webhook' AND enabled=1").bind(sourceId).first();
+    const approved = await env.DB.prepare("SELECT id FROM sources WHERE kind='messenger-channel' AND adapter='telegram-webhook' AND enabled=1 AND endpoint IN (?, ?) LIMIT 1").bind(sourceUrl, publicLink).first();
     if (!approved) return Response.json({ ok: true, ignored: true, reason: "channel-not-user-approved" });
+    const sourceId = approved.id;
+    const itemId = sourceId + "-" + String(message.message_id);
 
     await env.DB.batch([
       env.DB.prepare(
