@@ -457,12 +457,14 @@ def main() -> int:
     for source, items, error, status in results:
         if status in {"cooldown", "not-modified"}:
             skipped_count += 1
+            print(f"Source skipped [{source['name']}]: {status}")
             continue
         if error:
             error_count += 1
             print(f"Source error [{source['name']}]: {error}")
             continue
         fetched_count += len(items)
+        print(f"Source fetched [{source['name']}]: {len(items)} entries")
         collected_items.extend(items)
 
     # Batch inserts sharply reduce D1 API round trips while preserving idempotency.
@@ -499,7 +501,9 @@ def main() -> int:
     )
     print(json.dumps({"run_id": run_id, "fetched": fetched_count, "inserted": inserted_count,
                       "errors": error_count, "skipped": skipped_count}, ensure_ascii=False))
-    return 0 if error_count == 0 else 1
+    # Partial source outages must not block processing of successfully collected stories.
+    # Fail only when every attempted source failed and no feed produced entries.
+    return 1 if error_count > 0 and fetched_count == 0 else 0
 
 
 if __name__ == "__main__":
