@@ -117,17 +117,36 @@ def d1_query(sql: str, params: list) -> dict:
     return result
 
 
+def sync_source_registry() -> None:
+    """Upsert configured source metadata before inserting any collected items."""
+    for source in CONFIG.get("sources", []):
+        d1_query(
+            """INSERT INTO sources (id, name, kind, category, status, endpoint, adapter, enabled, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(id) DO UPDATE SET
+              name=excluded.name, kind=excluded.kind, category=excluded.category,
+              status=excluded.status, endpoint=excluded.endpoint, adapter=excluded.adapter,
+              enabled=excluded.enabled, updated_at=CURRENT_TIMESTAMP""",
+            [source["id"], source["name"], source.get("kind", "publisher"),
+             source.get("category", "general-news"), source.get("status", "needs-verification"),
+             source.get("url") or None, source.get("adapter", "rss-or-html"),
+             1 if source.get("enabled") else 0],
+        )
+
+
 def main() -> int:
     active = [s for s in CONFIG.get("sources", []) if s.get("enabled") and s.get("url")]
-    if not active:
-        print("No enabled sources with URLs; collection skipped safely.")
-        return 0
 
     required = ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN")
     missing = [key for key in required if not os.environ.get(key)]
     if missing:
         print("Missing required GitHub secrets: " + ", ".join(missing), file=sys.stderr)
         return 2
+
+    sync_source_registry()
+    if not active:
+        print("Source registry synchronized; no enabled sources with URLs, collection skipped safely.")
+        return 0
 
     started = utc_now()
     fetched_count = inserted_count = error_count = 0
