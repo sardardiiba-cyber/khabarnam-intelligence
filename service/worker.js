@@ -166,6 +166,12 @@ export default {
       if (queueMatch && request.method === "POST") return await reviewQueueItem(request, env, queueMatch[1], queueMatch[2]);
       const match = url.pathname.match(/^\/api\/admin\/sources\/([a-z0-9-]+)$/);
       if (match && request.method === "PATCH") return await updateSource(request, env, match[1]);
+      if (env.ASSETS) {
+        if (url.pathname === "/" || url.pathname === "/admin" || url.pathname === "/admin/") {
+          return env.ASSETS.fetch(new Request(new URL("/index.html", request.url), request));
+        }
+        return env.ASSETS.fetch(request);
+      }
       return json({ ok: false, error: "Not Found" }, 404);
     } catch (error) {
       return json({ ok: false, error: "Internal error", detail: env.ENVIRONMENT === "development" ? String(error) : undefined }, 500);
