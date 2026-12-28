@@ -356,6 +356,9 @@ def main() -> int:
         return 3
     required = ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN")
     missing = [key for key in required if not os.environ.get(key)]
+    if not active and missing:
+        print("No enabled endpoints and D1 secrets are not configured; safe no-op.")
+        return 0
     if missing:
         print("Missing required GitHub secrets: " + ", ".join(missing), file=sys.stderr)
         return 2
