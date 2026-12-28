@@ -10,7 +10,7 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-from processors import cluster_duplicates, editorial_record
+from processors import cluster_duplicates, editorial_record, interleave_sources
 
 
 def utc_now() -> str:
@@ -56,7 +56,8 @@ def main() -> int:
         ORDER BY COALESCE(r.published_at, r.fetched_at) DESC LIMIT 500"""
     )
     result_rows = (response.get("result") or [{}])[0].get("results") or []
-    clusters = cluster_duplicates(result_rows)
+    ordered_rows = interleave_sources(result_rows, per_source_streak=1)
+    clusters = cluster_duplicates(ordered_rows)
     processed = 0
 
     for group in clusters:
