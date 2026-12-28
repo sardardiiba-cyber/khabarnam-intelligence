@@ -1,134 +1,410 @@
 {
-  "version": 1,
+  "version": 2,
+  "description": "Extensible registry for every Khabarnam news intake class; the seed list is not a source-count limit.",
   "max_items_per_source": 30,
   "global_concurrency": 4,
   "per_host_concurrency": 2,
+  "policies": {
+    "source_registry_is_open_ended": true,
+    "activate_only_after_endpoint_and_access_method_are_verified": true,
+    "preserve_original_source_attribution": true,
+    "keep_reposts_and_original_publishers_distinguishable": true,
+    "exclude": [
+      "BBC",
+      "BBC Persian"
+    ],
+    "user_managed_channels": true
+  },
   "sources": [
     {
-      "id": "source-01",
-      "name": "روزنامه کیهان",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-02",
-      "name": "مشرق",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-03",
-      "name": "فرهیختگان",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-04",
-      "name": "جوان",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-05",
-      "name": "خراسان",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-06",
-      "name": "فارس",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-07",
-      "name": "تسنیم",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-08",
-      "name": "جهان‌نیوز",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-09",
-      "name": "شرق",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-10",
-      "name": "اعتماد",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-11",
-      "name": "سازندگی",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-12",
-      "name": "آرمان",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-13",
-      "name": "روزنامه ایران",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-14",
+      "id": "publisher-01",
       "name": "خبرگزاری دانشجو",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
       "url": "",
       "enabled": false,
-      "format": "rss"
+      "adapter": "rss-or-html"
     },
     {
-      "id": "source-15",
-      "name": "صداوسیما",
-      "url": "",
-      "enabled": false,
-      "format": "rss"
-    },
-    {
-      "id": "source-16",
+      "id": "publisher-02",
       "name": "باشگاه خبرنگاران جوان",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
       "url": "",
       "enabled": false,
-      "format": "rss"
+      "adapter": "rss-or-html"
     },
     {
-      "id": "source-17",
+      "id": "publisher-03",
+      "name": "تسنیم",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-04",
+      "name": "صداوسیما",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-05",
+      "name": "مشرق",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-06",
+      "name": "کیهان",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-07",
+      "name": "مهر",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-08",
+      "name": "جوان",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-09",
       "name": "خبرفوری",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
       "url": "",
       "enabled": false,
-      "format": "rss"
+      "adapter": "rss-or-html"
     },
     {
-      "id": "source-18",
-      "name": "آخرین خبر",
+      "id": "publisher-10",
+      "name": "ایرنا",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
       "url": "",
       "enabled": false,
-      "format": "rss"
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-11",
+      "name": "ایسنا",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-12",
+      "name": "ایلنا",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-13",
+      "name": "خبرآنلاین",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-14",
+      "name": "تابناک",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-15",
+      "name": "عصر ایران",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-16",
+      "name": "خبرگزاری آنا",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-17",
+      "name": "برترین‌ها",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-18",
+      "name": "آخرین خبر",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "approved-seed",
+      "url": "",
+      "enabled": false,
+      "adapter": "rss-or-html"
+    },
+    {
+      "id": "publisher-review-01",
+      "name": "فرهیختگان",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-02",
+      "name": "خراسان",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-03",
+      "name": "فارس",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-04",
+      "name": "جهان‌نیوز",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-05",
+      "name": "شرق",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-06",
+      "name": "اعتماد",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-07",
+      "name": "سازندگی",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-08",
+      "name": "آرمان",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-09",
+      "name": "روزنامه ایران",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-10",
+      "name": "الجزیره",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-11",
+      "name": "گاردین",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "publisher-review-12",
+      "name": "فرانس‌اینفو",
+      "kind": "publisher",
+      "category": "general-news",
+      "status": "needs-verification",
+      "url": "",
+      "enabled": false,
+      "adapter": "to-be-verified"
+    },
+    {
+      "id": "news-app-khabarfori",
+      "name": "نرم‌افزار/سرویس خبرفوری",
+      "kind": "news-app-aggregator",
+      "category": "aggregated-news",
+      "status": "needs-endpoint-discovery",
+      "url": "",
+      "enabled": false,
+      "adapter": "api-or-feed-or-web"
+    },
+    {
+      "id": "news-app-akharinkhabar",
+      "name": "نرم‌افزار/سرویس آخرین خبر",
+      "kind": "news-app-aggregator",
+      "category": "aggregated-news",
+      "status": "needs-endpoint-discovery",
+      "url": "",
+      "enabled": false,
+      "adapter": "api-or-feed-or-web"
+    },
+    {
+      "id": "news-app-bartarinha",
+      "name": "نرم‌افزار/سرویس برترین‌ها",
+      "kind": "news-app-aggregator",
+      "category": "aggregated-news",
+      "status": "needs-endpoint-discovery",
+      "url": "",
+      "enabled": false,
+      "adapter": "api-or-feed-or-web"
+    },
+    {
+      "id": "messenger-telegram",
+      "name": "تلگرام",
+      "kind": "messenger",
+      "category": "messenger-channels",
+      "status": "awaiting-user-channel-list-and-access-method",
+      "url": "",
+      "enabled": false,
+      "adapter": "telegram-adapter"
+    },
+    {
+      "id": "messenger-eitaa",
+      "name": "ایتا",
+      "kind": "messenger",
+      "category": "messenger-channels",
+      "status": "awaiting-user-channel-list-and-access-method",
+      "url": "",
+      "enabled": false,
+      "adapter": "eitaa-adapter"
+    },
+    {
+      "id": "messenger-rubika",
+      "name": "روبیکا",
+      "kind": "messenger",
+      "category": "messenger-channels",
+      "status": "awaiting-user-channel-list-and-access-method",
+      "url": "",
+      "enabled": false,
+      "adapter": "rubika-adapter"
+    },
+    {
+      "id": "messenger-bale",
+      "name": "بله",
+      "kind": "messenger",
+      "category": "messenger-channels",
+      "status": "awaiting-user-channel-list-and-access-method",
+      "url": "",
+      "enabled": false,
+      "adapter": "bale-adapter"
+    },
+    {
+      "id": "messenger-virasti",
+      "name": "ویراستی",
+      "kind": "messenger",
+      "category": "messenger-channels",
+      "status": "awaiting-user-channel-list-and-access-method",
+      "url": "",
+      "enabled": false,
+      "adapter": "virasti-adapter"
+    },
+    {
+      "id": "category-cooking",
+      "name": "منابع و کانال‌های آشپزی",
+      "kind": "topic-collection",
+      "category": "cooking",
+      "status": "user-managed",
+      "url": "",
+      "enabled": false,
+      "adapter": "source-specific"
     }
   ]
 }
