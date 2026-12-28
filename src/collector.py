@@ -456,8 +456,8 @@ def main() -> int:
         collected_items.extend(items)
 
     # Batch inserts sharply reduce D1 API round trips while preserving idempotency.
-    for offset in range(0, len(collected_items), 40):
-        chunk = collected_items[offset:offset + 40]
+    for offset in range(0, len(collected_items), 8):
+        chunk = collected_items[offset:offset + 8]
         row_sql = "(" + ", ".join(["?"] * 12) + ")"
         values_sql = ", ".join([row_sql] * len(chunk))
         params = []
