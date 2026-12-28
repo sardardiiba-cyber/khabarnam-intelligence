@@ -1,14 +1,26 @@
 # Khabarnam Intelligence
 
-Independent ingestion and editorial-processing engine for the Khabarnam PWA.
+Independent, extensible intake and editorial engine for the Khabarnam PWA.
 
 This repository is separate from `sardardiiba-cyber/khabarnam`. It does not deploy or modify the PWA by itself.
 
-## Initial status
+## Source coverage: not limited to 18
 
-The starter pipeline currently supports basic RSS/Atom collection and persistence to Cloudflare D1. All source entries are deliberately disabled and have empty URLs until verified feed endpoints are configured.
+The 18 publisher entries are only an initial approved seed set, not a maximum. The registry is designed to grow and currently has distinct intake classes:
 
-Not implemented yet: editorial/LLM processing, semantic clustering, Eitaa ingestion, Telegram webhook ingestion, publisher API integration, and production-grade conditional requests/backoff.
+- News agencies, newspapers, and news websites.
+- News applications and aggregators, including Khabarfori, Akharin Khabar, and Bartarinha. Their own feeds and the original publishers they cite must be tracked separately to preserve provenance and avoid counting a repost as an original source.
+- Messaging channels and accounts: Telegram, Eitaa, Rubika, Bale, and Virasti.
+- User-managed topic collections, including cooking sources.
+- Additional websites and channels can be registered as they are identified and approved.
+
+The registry distinguishes approved seed publishers from publishers still awaiting verification. A source is not activated until its endpoint and lawful/reliable access method are verified. No BBC or BBC Persian content is permitted.
+
+## Current implementation status
+
+The starter pipeline currently supports basic RSS/Atom collection and persistence to Cloudflare D1. All entries remain disabled and have empty URLs until verified endpoints and access methods are configured.
+
+Not implemented yet: HTML/API adapters for news apps, Telegram/Eitaa/Rubika/Bale/Virasti adapters, editorial/LLM processing, semantic clustering, robust retry/conditional requests, and publisher API integration.
 
 ## Setup
 
@@ -17,19 +29,19 @@ Not implemented yet: editorial/LLM processing, semantic clustering, Eitaa ingest
    - `CF_ACCOUNT_ID`
    - `CF_D1_DATABASE_ID`
    - `CF_D1_API_TOKEN` (D1 edit permission)
-3. Add verified RSS/Atom URLs to `config/sources.json` and set only those sources to `"enabled": true`.
-4. Run **Collect news** manually from the Actions tab to test before enabling scheduled collection.
+3. Add verified endpoints to `config/sources.json` and enable only the sources whose access method has been tested.
+4. Run **Collect news** manually from the Actions tab before enabling production collection.
 
 The workflow runs every five minutes. GitHub scheduled workflows can be delayed, so this is not a real-time guarantee.
 
 ## Data handling
 
-- Raw source content is retained in `raw_items`.
-- Canonical URLs and content hashes are used for basic duplicate prevention.
-- No source is activated by default.
+- Preserve original publisher attribution even when an item is discovered through an aggregator or messenger.
+- Keep raw source content and retrieval metadata.
+- Deduplicate copies without erasing distinct publisher references.
 - Never commit API tokens, bot tokens, cookies, or personal session credentials.
 - Respect source terms, robots policies, rate limits, and applicable copyright rules.
 
 ## Scope
 
-The engine is intended to prepare a stable, precomputed feed for the PWA. The PWA should not fan out requests to individual news sites or messaging services.
+The engine prepares a stable, precomputed feed for the PWA. The PWA should not fan out requests to individual news sites or messaging services.
