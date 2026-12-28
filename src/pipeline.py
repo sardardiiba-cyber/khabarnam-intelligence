@@ -40,13 +40,6 @@ def query(sql: str, params: list | None = None) -> dict:
     return d1_request("query", {"sql": sql, "params": params or []})
 
 
-def batch(statements: list[dict]) -> dict:
-    # Cloudflare D1 exposes single-statement /query, not a /batch route.
-    # Preserve the pipeline's statement ordering and return per-statement results.
-    return {"result": [query(statement["sql"], statement.get("params", []))
-                       for statement in statements]}
-
-
 def main() -> int:
     required = ("CF_ACCOUNT_ID", "CF_D1_DATABASE_ID", "CF_D1_API_TOKEN")
     missing = [key for key in required if not os.environ.get(key)]
@@ -67,6 +60,9 @@ def main() -> int:
     ordered_rows = interleave_sources(result_rows, per_source_streak=1)
     clusters = cluster_duplicates(ordered_rows)
     processed = 0
+    cluster_rows = []
+    story_source_rows = []
+    queue_rows = []
 
     for group in clusters:
         editorial = editorial_record(group)
@@ -82,25 +78,37 @@ def main() -> int:
             "raw_item_ids": raw_ids,
             "processing": "deterministic-v1",
         }
-        statements = [
-            {"sql": """INSERT OR IGNORE INTO story_clusters (id, title, created_at, updated_at, status)
-                       VALUES (?, ?, ?, ?, 'pending-review')""",
-             "params": [cluster_id, editorial["title"], now, now]},
-        ]
-        for raw_id in raw_ids:
-            statements.append({
-                "sql": "INSERT OR IGNORE INTO story_sources (cluster_id, raw_item_id) VALUES (?, ?)",
-                "params": [cluster_id, raw_id],
-            })
-        statements.append({
-            "sql": """INSERT OR IGNORE INTO editorial_queue
-            (id, cluster_id, status, confidence, notes, created_at, updated_at)
-            VALUES (?, ?, 'pending', ?, ?, ?, ?)""",
-            "params": [queue_id, cluster_id, min(0.99, 0.45 + 0.12 * max(0, editorial["source_count"] - 1)),
-                       json.dumps(notes, ensure_ascii=False), now, now],
-        })
-        batch(statements)
+        cluster_rows.append([cluster_id, editorial["title"], now, now])
+        story_source_rows.extend([[cluster_id, raw_id] for raw_id in raw_ids])
+        queue_rows.append([
+            queue_id, cluster_id,
+            min(0.99, 0.45 + 0.12 * max(0, editorial["source_count"] - 1)),
+            json.dumps(notes, ensure_ascii=False), now, now,
+        ])
         processed += len(group)
+
+    def insert_multi(table: str, columns: str, rows: list[list], row_sql: str, chunk_size: int,
+                     suffix: str = "") -> None:
+        for offset in range(0, len(rows), chunk_size):
+            chunk = rows[offset:offset + chunk_size]
+            values = ", ".join([row_sql] * len(chunk))
+            params = [value for row in chunk for value in row]
+            query(f"INSERT OR IGNORE INTO {table} ({columns}) VALUES {values}{suffix}", params)
+
+    # Use the supported D1 /query endpoint with multi-row SQLite INSERTs.
+    # Chunk sizes stay below conservative bind-parameter limits.
+    insert_multi(
+        "story_clusters", "id, title, created_at, updated_at, status",
+        cluster_rows, "(?, ?, ?, ?, 'pending-review')", 20,
+    )
+    insert_multi(
+        "story_sources", "cluster_id, raw_item_id",
+        story_source_rows, "(?, ?)", 40,
+    )
+    insert_multi(
+        "editorial_queue", "id, cluster_id, confidence, notes, created_at, updated_at, status",
+        queue_rows, "(?, ?, ?, ?, ?, ?, 'pending')", 15,
+    )
 
     query(
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count,
