@@ -65,11 +65,12 @@ async function feed(request, env) {
   const { results = [] } = await stmt.all();
   const buckets = new Map();
   for (const row of results) {
-    let names = [];
+    let names = [], sourceUrls = [];
     try { names = JSON.parse(row.source_names || "[]"); } catch {}
+    try { sourceUrls = JSON.parse(row.source_urls || "[]"); } catch {}
     const key = names[0] || "unknown";
     if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push({ ...row, source_names: names });
+    buckets.get(key).push({ ...row, source_names: names, source_urls: sourceUrls });
   }
   const items = [];
   let lastSource = null;
