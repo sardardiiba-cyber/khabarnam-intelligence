@@ -1,3 +1,5 @@
+import telegramWebhook from "../messenger/telegram-webhook.js";
+
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
   status, headers: { "content-type": "application/json; charset=utf-8", ...headers }
 });
@@ -95,6 +97,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/webhooks/telegram" && request.method === "POST") return await telegramWebhook.fetch(request, env);
       if (url.pathname === "/api/feed" && request.method === "GET") return await feed(request, env);
       if (url.pathname === "/api/admin/sources") return await adminSources(request, env);
       const match = url.pathname.match(/^\/api\/admin\/sources\/([a-z0-9-]+)$/);
