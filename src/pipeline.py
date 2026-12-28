@@ -178,6 +178,64 @@ def main() -> int:
         query("UPDATE editorial_queue SET status='published', updated_at=? WHERE id=? AND status='pending'", [utc_now(), queue_id])
         query("UPDATE story_clusters SET status='published', updated_at=? WHERE id=?", [utc_now(), cluster_id])
 
+    # Revisit the existing pending backlog on every run. Older queue items were
+    # created before auto-publishing was enabled; without this pass they would
+    # remain pending forever even when their source records are technically complete.
+    backlog_response = query(
+        """SELECT q.id AS queue_id, q.cluster_id, r.id, r.source_id, r.source_name,
+        r.canonical_url, r.title, r.content, r.published_at, r.fetched_at,
+        r.content_hash, r.media_json
+        FROM editorial_queue q
+        JOIN story_sources ss ON ss.cluster_id=q.cluster_id
+        JOIN raw_items r ON r.id=ss.raw_item_id
+        WHERE q.status='pending'
+          AND NOT EXISTS (SELECT 1 FROM published_feed pf WHERE pf.cluster_id=q.cluster_id)
+        ORDER BY q.created_at ASC LIMIT 3000"""
+    )
+    backlog_rows = (backlog_response.get("result") or [{}])[0].get("results") or []
+    backlog_groups = {}
+    for row in backlog_rows:
+        key = (row["queue_id"], row["cluster_id"])
+        backlog_groups.setdefault(key, []).append(row)
+
+    backlog_feed_rows = []
+    backlog_queue_ids = []
+    backlog_cluster_ids = []
+    for (queue_id, cluster_id), group in backlog_groups.items():
+        valid = all(
+            bool((x.get("title") or "").strip()) and len((x.get("title") or "").strip()) >= 8
+            and len((x.get("content") or "").strip()) >= 30
+            and (x.get("canonical_url") or "").startswith(("http://", "https://"))
+            and bool((x.get("source_name") or "").strip())
+            for x in group
+        )
+        if not valid or any(is_non_news_item(x.get("title", ""), x.get("canonical_url", ""), x.get("content", "")) for x in group):
+            continue
+        editorial = editorial_record(group)
+        urls = [{"name": x["source_name"], "url": x["canonical_url"]} for x in group]
+        names = sorted({x["source_name"] for x in group})
+        published_at = editorial["published_at"] or utc_now()
+        first_seen = min((x.get("fetched_at") or published_at) for x in group)
+        stable_ids = sorted(x["id"] for x in group)
+        feed_id = hashlib.sha256(("published|" + "|".join(stable_ids)).encode()).hexdigest()[:32]
+        backlog_feed_rows.append([
+            feed_id, cluster_id, editorial["title"], editorial["summary"], editorial["body"],
+            json.dumps(names, ensure_ascii=False), published_at, first_seen,
+            editorial["importance"], json.dumps(urls, ensure_ascii=False),
+        ])
+        backlog_queue_ids.append(queue_id)
+        backlog_cluster_ids.append(cluster_id)
+
+    backlog_published = insert_multi(
+        "published_feed",
+        "id, cluster_id, title, summary, body, source_names, published_at, first_seen_at, importance, source_urls",
+        backlog_feed_rows, "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", 8,
+    )
+    for queue_id, cluster_id in zip(backlog_queue_ids, backlog_cluster_ids):
+        query("UPDATE editorial_queue SET status='published', updated_at=? WHERE id=? AND status='pending'", [utc_now(), queue_id])
+        query("UPDATE story_clusters SET status='published', updated_at=? WHERE id=? AND status!='published'", [utc_now(), cluster_id])
+    auto_published += backlog_published
+
     pending_result = query("SELECT COUNT(*) AS count FROM editorial_queue WHERE status='pending'")
     pending_rows = (pending_result.get("result") or [{}])[0].get("results") or []
     pending_queue_total = int(pending_rows[0].get("count") or 0) if pending_rows else 0
@@ -186,7 +244,7 @@ def main() -> int:
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count,
         inserted_count, error_count, details) VALUES (?, ?, ?, ?, ?, ?, 0, ?)""",
         [run_id, started, utc_now(), "editorial-prepared", len(result_rows), processed,
-         json.dumps({"clusters": len(clusters), "published_automatically": True, "auto_published": auto_published, "excluded_non_news": len(excluded_rows)})],
+         json.dumps({"clusters": len(clusters), "published_automatically": True, "auto_published": auto_published, "backlog_published": backlog_published, "excluded_non_news": len(excluded_rows)})],
     )
     print(json.dumps({"run_id": run_id, "raw_items": len(result_rows),
                       "clusters_created_or_confirmed": len(clusters),
