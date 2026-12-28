@@ -34,6 +34,25 @@ Messenger policy is intentionally different: platform names below are adapter ca
 
 These are kept separate from publisher entries. When an aggregator republishes an article, the discovery source and original publisher should both be recorded where available.
 
+
+## Additional domestic RSS endpoints discovered
+
+The following Iran-based publisher feeds have documented RSS endpoints and are configured for runtime testing. A feed's presence here does not mean collection has succeeded; activation is confirmed only after the collector fetches entries and D1 records successful inserts.
+
+- مشرق — https://www.mashreghnews.ir/rss
+- تسنیم — https://www.tasnimnews.com/fa/rss/feed/0/8/0/%D9%85%D9%87%D9%85%D8%AA%D8%B1%DB%8C%D9%86-%D8%A7%D8%AE%D8%A8%D8%A7%D8%B1-%D8%AA%D8%B3%D9%86%DB%8C%D9%85
+- خبرگزاری دانشجو — https://snn.ir/fa/rss/allnews
+- باشگاه خبرنگاران جوان — https://www.yjc.ir/fa/rss/allnews
+- خبرگزاری ایسنا — https://www.isna.ir/rss
+- خبرگزاری مهر — https://www.mehrnews.com/rss
+- خبرآنلاین — https://www.khabaronline.ir/rss
+- تابناک — https://www.tabnak.ir/fa/rss/allnews
+- عصر ایران — https://www.asriran.com/fa/rss/allnews
+- ایرنا — https://www.irna.ir/rss/tp/20
+- همشهری آنلاین — https://www.hamshahrionline.ir/rss
+
+The فارس RSS endpoint was found listed as https://farsnews.ir/rss, but an independent feed monitor reported that it was not responding; it remains disabled pending a working endpoint. The remaining originally approved publishers stay registered and disabled until their own endpoints and permitted access methods are verified. No overseas Persian-language outlet is eligible.
+
 ## User-specified Eitaa channels
 
 - ایران بیدار — https://eitaa.com/irane_bidar
