@@ -1,0 +1,44 @@
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+MODULE = Path(__file__).parents[1] / "src" / "collector.py"
+SPEC = importlib.util.spec_from_file_location("collector", MODULE)
+collector = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(collector)
+
+
+class CollectorTests(unittest.TestCase):
+    def test_canonicalize_removes_tracking(self):
+        self.assertEqual(
+            collector.canonicalize("https://Example.com/story/?utm_source=x&ref=y&id=4#part"),
+            "https://example.com/story?id=4",
+        )
+
+    def test_parse_rss_and_media(self):
+        source = {"id": "test", "name": "Test", "url": "https://example.com/feed", "adapter": "rss"}
+        xml = b"""<rss version="2.0"><channel><item><title>Test headline</title>
+        <link>https://example.com/a?utm_source=x</link><description>Summary</description>
+        <pubDate>Sat, 27 Dec 2026 10:00:00 GMT</pubDate>
+        <enclosure url="/video.mp4" type="video/mp4"/></item></channel></rss>"""
+        items = collector.parse_feed(xml, source)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["canonical_url"], "https://example.com/a")
+        self.assertIn("video.mp4", items[0]["media_json"])
+        self.assertIsNotNone(items[0]["published_at"])
+
+    def test_bbc_domain_filter(self):
+        source = {"id": "x", "name": "x", "url": "https://example.com"}
+        self.assertIsNone(collector.item_from_parts(source, "title", "https://www.bbc.com/news/a"))
+
+    def test_registry_is_open_and_has_user_eitaa_channels(self):
+        config = json.loads((Path(__file__).parents[1] / "config" / "sources.json").read_text())
+        self.assertGreater(len(config["sources"]), 18)
+        urls = {x["url"] for x in config["sources"]}
+        self.assertIn("https://eitaa.com/irane_bidar", urls)
+        self.assertIn("https://eitaa.com/bidariymelat", urls)
+
+
+if __name__ == "__main__":
+    unittest.main()
