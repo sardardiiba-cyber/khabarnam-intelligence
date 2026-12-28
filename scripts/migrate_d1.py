@@ -30,7 +30,7 @@ def apply_file(path: Path):
         # manual deployment already created the column.
         import re
         alter = re.match(
-            r"ALTER\\s+TABLE\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+ADD\\s+COLUMN\\s+([A-Za-z_][A-Za-z0-9_]*)",
+            r"ALTER\s+TABLE\s+([A-Za-z_][A-Za-z0-9_]*)\s+ADD\s+COLUMN\s+([A-Za-z_][A-Za-z0-9_]*)",
             sql, re.IGNORECASE,
         )
         if alter:
