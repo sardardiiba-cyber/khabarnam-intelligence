@@ -34,6 +34,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Apply D1 schema and migrations
+        if: github.event_name != 'schedule'
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
