@@ -5,6 +5,9 @@ compatibility_date = "2026-12-28"
 [vars]
 ENVIRONMENT = "production"
 
+[ai]
+binding = "AI"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "khabarnam-intelligence"
