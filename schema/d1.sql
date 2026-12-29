@@ -63,7 +63,6 @@ CREATE TABLE IF NOT EXISTS story_sources (
   FOREIGN KEY(cluster_id) REFERENCES story_clusters(id),
   FOREIGN KEY(raw_item_id) REFERENCES raw_items(id)
 );
-CREATE INDEX IF NOT EXISTS idx_story_sources_raw_item ON story_sources(raw_item_id);
 
 CREATE TABLE IF NOT EXISTS editorial_queue (
   id TEXT PRIMARY KEY,
@@ -92,8 +91,6 @@ CREATE TABLE IF NOT EXISTS published_feed (
 );
 
 CREATE INDEX IF NOT EXISTS idx_published_feed_time ON published_feed(published_at DESC);
-CREATE INDEX IF NOT EXISTS idx_published_feed_status_time ON published_feed(status, published_at DESC);
-CREATE INDEX IF NOT EXISTS idx_editorial_queue_status_created ON editorial_queue(status, created_at);
 
 CREATE TABLE IF NOT EXISTS pipeline_runs (
   id TEXT PRIMARY KEY,
