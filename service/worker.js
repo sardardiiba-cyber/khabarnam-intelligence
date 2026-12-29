@@ -38,17 +38,17 @@ async function processMessengerBacklog(env) {
   const { results = [] } = await env.DB.prepare(
     "SELECT r.id, r.source_id, r.source_name, r.canonical_url, r.title, r.content, r.published_at, r.fetched_at, r.content_hash " +
     "FROM raw_items r JOIN sources s ON s.id=r.source_id LEFT JOIN story_sources ss ON ss.raw_item_id=r.id " +
-    "WHERE ss.raw_item_id IS NULL AND r.processed_at IS NULL AND s.kind='messenger-channel' AND s.enabled=1 ORDER BY r.fetched_at ASC LIMIT 20"
+    "WHERE ss.raw_item_id IS NULL AND s.kind='messenger-channel' AND s.enabled=1 AND NOT EXISTS (SELECT 1 FROM excluded_items x WHERE x.raw_item_id=r.id) ORDER BY r.fetched_at ASC LIMIT 20"
   ).all();
   let published = 0, skipped = 0;
   for (const item of results) {
     const title = String(item.title || '').trim(), body = String(item.content || '').trim(), url = String(item.canonical_url || '');
     if (title.length < 8 || body.length < 30 || !/^https?:\/\//i.test(url) ||
         /(?:^|\/)(?:category|tag|archive|search|shop|store|classifieds|horoscope|fortune)(?:\/|$)/i.test(url) ||
-        /(?:فال|طالع‌بینی|نیازمندی|آگهی فروش|فروشگاه اینترنتی)/i.test(title)) { await env.DB.prepare("UPDATE raw_items SET processed_at=CURRENT_TIMESTAMP WHERE id=? AND processed_at IS NULL").bind(item.id).run(); skipped++; continue; }
+        /(?:فال|طالع‌بینی|نیازمندی|آگهی فروش|فروشگاه اینترنتی)/i.test(title)) { await env.DB.prepare("INSERT OR IGNORE INTO excluded_items (raw_item_id,reason,created_at) VALUES (?, 'messenger-technical-filter', CURRENT_TIMESTAMP)").bind(item.id).run(); skipped++; continue; }
     const approved = await approveMessengerItem(env, item);
     if (approved === null) continue;
-    if (!approved) { await env.DB.prepare("UPDATE raw_items SET processed_at=CURRENT_TIMESTAMP WHERE id=? AND processed_at IS NULL").bind(item.id).run(); skipped++; continue; }
+    if (!approved) { await env.DB.prepare("INSERT OR IGNORE INTO excluded_items (raw_item_id,reason,created_at) VALUES (?, 'messenger-ai-review-rejected', CURRENT_TIMESTAMP)").bind(item.id).run(); skipped++; continue; }
     const digest = String(item.content_hash || item.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
     const clusterId = 'live-' + digest, queueId = 'liveq-' + digest;
     await env.DB.batch([
@@ -67,7 +67,6 @@ async function processMessengerBacklog(env) {
       env.DB.prepare("UPDATE editorial_queue SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(queueId),
       env.DB.prepare("UPDATE story_clusters SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(clusterId)
     ]);
-    await env.DB.prepare("UPDATE raw_items SET processed_at=CURRENT_TIMESTAMP WHERE id=? AND processed_at IS NULL").bind(item.id).run();
     published++;
   }
   console.log(JSON.stringify({component:'messenger-live-processor',fetched:results.length,published,skipped}));
