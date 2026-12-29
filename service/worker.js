@@ -19,14 +19,14 @@ async function processMessengerBacklog(env) {
   const { results = [] } = await env.DB.prepare(
     "SELECT r.id, r.source_id, r.source_name, r.canonical_url, r.title, r.content, r.published_at, r.fetched_at, r.content_hash " +
     "FROM raw_items r JOIN sources s ON s.id=r.source_id LEFT JOIN story_sources ss ON ss.raw_item_id=r.id " +
-    "WHERE ss.raw_item_id IS NULL AND s.kind='messenger-channel' AND s.enabled=1 ORDER BY r.fetched_at ASC LIMIT 100"
+    "WHERE ss.raw_item_id IS NULL AND r.processed_at IS NULL AND s.kind='messenger-channel' AND s.enabled=1 ORDER BY r.fetched_at ASC LIMIT 100"
   ).all();
   let published = 0, skipped = 0;
   for (const item of results) {
     const title = String(item.title || '').trim(), body = String(item.content || '').trim(), url = String(item.canonical_url || '');
     if (title.length < 8 || body.length < 30 || !/^https?:\/\//i.test(url) ||
         /(?:^|\/)(?:category|tag|archive|search|shop|store|classifieds|horoscope|fortune)(?:\/|$)/i.test(url) ||
-        /(?:فال|طالع‌بینی|نیازمندی|آگهی فروش|فروشگاه اینترنتی)/i.test(title)) { skipped++; continue; }
+        /(?:فال|طالع‌بینی|نیازمندی|آگهی فروش|فروشگاه اینترنتی)/i.test(title)) { await env.DB.prepare("UPDATE raw_items SET processed_at=CURRENT_TIMESTAMP WHERE id=? AND processed_at IS NULL").bind(item.id).run(); skipped++; continue; }
     const digest = String(item.content_hash || item.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
     const clusterId = 'live-' + digest, queueId = 'liveq-' + digest;
     await env.DB.batch([
@@ -45,47 +45,22 @@ async function processMessengerBacklog(env) {
       env.DB.prepare("UPDATE editorial_queue SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(queueId),
       env.DB.prepare("UPDATE story_clusters SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(clusterId)
     ]);
+    await env.DB.prepare("UPDATE raw_items SET processed_at=CURRENT_TIMESTAMP WHERE id=? AND processed_at IS NULL").bind(item.id).run();
     published++;
   }
   console.log(JSON.stringify({component:'messenger-live-processor',fetched:results.length,published,skipped}));
   return {fetched:results.length,published,skipped};
 }
 async function feed(request, env) {
-  const url = new URL(request.url);
-  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 50)));
-  const before = url.searchParams.get("before");
-  let stmt = env.DB.prepare(
-    "SELECT id, title, summary, body, source_names, source_urls, published_at, first_seen_at, importance, revision " +
-    "FROM published_feed WHERE status='published' " +
-    (before ? "AND published_at < ? " : "") +
-    "ORDER BY published_at DESC LIMIT ?"
-  );
-  // Read a wider recent window, then round-robin source buckets for a diverse feed.
-  stmt = before ? stmt.bind(before, Math.min(500, limit * 10)) : stmt.bind(Math.min(500, limit * 10));
-  const { results = [] } = await stmt.all();
-  const buckets = new Map();
-  for (const row of results) {
-    let names = [], sourceUrls = [];
-    try { names = JSON.parse(row.source_names || "[]"); } catch {}
-    try { sourceUrls = JSON.parse(row.source_urls || "[]"); } catch {}
-    const key = names[0] || "unknown";
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push({ ...row, source_names: names, source_urls: sourceUrls });
-  }
-  const items = [];
-  let lastSource = null;
-  while (items.length < limit && [...buckets.values()].some(queue => queue.length)) {
-    const keys = [...buckets.keys()].filter(key => buckets.get(key).length && key !== lastSource);
-    const candidates = keys.length ? keys : [...buckets.keys()].filter(key => buckets.get(key).length);
-    const key = candidates[0];
-    items.push(buckets.get(key).shift());
-    lastSource = key;
-  }
-  const nextCursor = results.length >= limit && items.length ? items[items.length - 1].published_at : null;
-  return json({ ok: true, items, nextCursor, generatedAt: new Date().toISOString() }, 200, {
-    "access-control-allow-origin": "*",
-    "cache-control": "public, max-age=30, stale-while-revalidate=60"
-  });
+ const url=new URL(request.url),limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")||50))),before=url.searchParams.get("before"),kind=url.searchParams.get("kind")||"news";
+ const messengerFilter=kind==="messenger"?"AND EXISTS (SELECT 1 FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id JOIN sources s ON s.id=r.source_id WHERE ss.cluster_id=published_feed.cluster_id AND s.kind='messenger-channel' AND s.enabled=1)":"AND NOT EXISTS (SELECT 1 FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id JOIN sources s ON s.id=r.source_id WHERE ss.cluster_id=published_feed.cluster_id AND s.kind='messenger-channel')";
+ const sql="SELECT id,title,summary,body,source_names,source_urls,published_at,first_seen_at,importance,revision FROM published_feed WHERE status='published' "+messengerFilter+(before?" AND published_at < ? ":" ")+"ORDER BY published_at DESC LIMIT ?";
+ const stmt=env.DB.prepare(sql),bound=before?stmt.bind(before,limit+1):stmt.bind(limit+1),{results=[]}=await bound.all();
+ const hasMore=results.length>limit,window=results.slice(0,limit),buckets=new Map();
+ for(const row of window){let names=[],sourceUrls=[];try{names=JSON.parse(row.source_names||"[]");}catch{}try{sourceUrls=JSON.parse(row.source_urls||"[]");}catch{}const key=names[0]||"unknown";if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({...row,source_names:names,source_urls:sourceUrls});}
+ const items=[];let lastSource=null;while(items.length<limit&&[...buckets.values()].some(queue=>queue.length)){const keys=[...buckets.keys()].filter(key=>buckets.get(key).length&&key!==lastSource),candidates=keys.length?keys:[...buckets.keys()].filter(key=>buckets.get(key).length),key=candidates[0];items.push(buckets.get(key).shift());lastSource=key;}
+ const nextCursor=hasMore&&window.length?window[window.length-1].published_at:null;
+ return json({ok:true,kind,items,nextCursor,generatedAt:new Date().toISOString()},200,{"access-control-allow-origin":"*","cache-control":"public, max-age=45, stale-while-revalidate=180"});
 }
 
 
