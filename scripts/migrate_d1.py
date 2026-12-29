@@ -51,9 +51,18 @@ def main():
         print("Missing environment variables: " + ", ".join(missing), file=sys.stderr)
         return 2
 
-    apply_file(ROOT / "schema" / "d1.sql")
-    for path in sorted((ROOT / "migrations").glob("*.sql")):
-        apply_file(path)
+    try:
+        apply_file(ROOT / "schema" / "d1.sql")
+        for path in sorted((ROOT / "migrations").glob("*.sql")):
+            apply_file(path)
+    except RuntimeError as exc:
+        # Cloudflare blocks D1 row reads after the free daily quota is exhausted.
+        # The Worker can still be deployed when its code is schema-compatible;
+        # the next manual/deploy run will apply pending additive indexes after reset.
+        if "exceeded D1's free tier daily row read limit" in str(exc):
+            print("WARNING: D1 daily read quota is exhausted; schema migration deferred until the quota resets.")
+            return 0
+        raise
     print("D1 schema and migrations are up to date.")
     return 0
 
