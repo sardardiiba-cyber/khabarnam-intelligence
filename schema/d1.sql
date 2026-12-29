@@ -37,7 +37,6 @@ CREATE TABLE IF NOT EXISTS raw_items (
   fetched_at TEXT NOT NULL,
   content_hash TEXT NOT NULL,
   raw_payload TEXT,
-  processed_at TEXT,
   original_publisher TEXT,
   discovery_source_id TEXT,
   UNIQUE(source_id, canonical_url),
@@ -48,7 +47,6 @@ CREATE TABLE IF NOT EXISTS raw_items (
 CREATE INDEX IF NOT EXISTS idx_raw_items_fetched_at ON raw_items(fetched_at);
 CREATE INDEX IF NOT EXISTS idx_raw_items_published_at ON raw_items(published_at);
 CREATE INDEX IF NOT EXISTS idx_raw_items_content_hash ON raw_items(content_hash);
-CREATE INDEX IF NOT EXISTS idx_raw_items_source_processed_fetched ON raw_items(source_id, processed_at, fetched_at);
 
 CREATE TABLE IF NOT EXISTS story_clusters (
   id TEXT PRIMARY KEY,
