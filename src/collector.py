@@ -469,7 +469,9 @@ def main() -> int:
         print("Missing required GitHub secrets: " + ", ".join(missing), file=sys.stderr)
         return 2
 
-    sync_source_registry()
+    # Source configuration changes trigger non-scheduled runs; avoid rewriting the registry on every poll.
+    if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+        sync_source_registry()
     if not active:
         print("Source registry synchronized; no enabled endpoints configured. Collection skipped safely.")
         return 0
