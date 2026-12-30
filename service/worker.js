@@ -243,13 +243,13 @@ async function updateSource(request, env, id) {
 export default {
   async scheduled(controller, env, ctx) {
     const tasks = [];
-    if (controller.cron === "*/2 * * * *") {
+    const minute = new Date(controller.scheduledTime || Date.now()).getUTCMinutes();
+    // Keep editorial throughput at one pass per minute; messenger backlog can be polled every two minutes.
+    if (minute % 2 === 0) {
       tasks.push(processMessengerBacklog(env).catch(error => console.error("Scheduled messenger processing failed", error)));
     }
-    if (controller.cron === "*/5 * * * *") {
-      tasks.push(processEditorialQueue(env).catch(error => console.error("Scheduled editorial processing failed", error)));
-    }
-    if (tasks.length) ctx.waitUntil(Promise.all(tasks));
+    tasks.push(processEditorialQueue(env).catch(error => console.error("Scheduled editorial processing failed", error)));
+    ctx.waitUntil(Promise.all(tasks));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
