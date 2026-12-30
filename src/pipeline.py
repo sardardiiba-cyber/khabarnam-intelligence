@@ -67,21 +67,24 @@ def main() -> int:
         query("INSERT OR IGNORE INTO excluded_items (raw_item_id, reason, created_at) VALUES " + values, params)
     result_rows = [row for row in result_rows if not is_non_news_item(row.get("title", ""), row.get("canonical_url", ""), row.get("content", ""))]
 
-    # Remove legacy pending queue entries that consist exclusively of non-news category pages.
-    legacy = query(
-        """SELECT q.id AS queue_id, q.cluster_id, r.id AS raw_id, r.title, r.canonical_url, r.content
-        FROM editorial_queue q JOIN story_sources ss ON ss.cluster_id=q.cluster_id
-        JOIN raw_items r ON r.id=ss.raw_item_id WHERE q.status='pending'"""
-    )
-    legacy_rows = (legacy.get("result") or [{}])[0].get("results") or []
-    by_queue = {}
-    for row in legacy_rows:
-        by_queue.setdefault((row["queue_id"], row["cluster_id"]), []).append(row)
-    for (queue_id, cluster_id), rows in by_queue.items():
-        if rows and all(is_non_news_item(x.get("title", ""), x.get("canonical_url", ""), x.get("content", "")) for x in rows):
-            query("UPDATE editorial_queue SET status='excluded-non-news', updated_at=? WHERE id=? AND status='pending'", [utc_now(), queue_id])
-            query("UPDATE story_clusters SET status='excluded-non-news', updated_at=? WHERE id=?", [utc_now(), cluster_id])
-
+    # One-time/administrative cleanup only; do not rescan the pending backlog on every scheduled run.
+    if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+        # Remove legacy pending queue entries that consist exclusively of non-news category pages.
+        legacy = query(
+            """SELECT q.id AS queue_id, q.cluster_id, r.id AS raw_id, r.title, r.canonical_url, r.content
+            FROM editorial_queue q JOIN story_sources ss ON ss.cluster_id=q.cluster_id
+            JOIN raw_items r ON r.id=ss.raw_item_id WHERE q.status='pending'"""
+        )
+        legacy_rows = (legacy.get("result") or [{}])[0].get("results") or []
+        by_queue = {}
+        for row in legacy_rows:
+            by_queue.setdefault((row["queue_id"], row["cluster_id"]), []).append(row)
+        for (queue_id, cluster_id), rows in by_queue.items():
+            if rows and all(is_non_news_item(x.get("title", ""), x.get("canonical_url", ""), x.get("content", "")) for x in rows):
+                query("UPDATE editorial_queue SET status='excluded-non-news', updated_at=? WHERE id=? AND status='pending'", [utc_now(), queue_id])
+                query("UPDATE story_clusters SET status='excluded-non-news', updated_at=? WHERE id=?", [utc_now(), cluster_id])
+    
+    
     ordered_rows = interleave_sources(result_rows, per_source_streak=1)
     clusters = cluster_duplicates(ordered_rows)
     processed = 0
@@ -142,9 +145,12 @@ def main() -> int:
     auto_published = 0
     backlog_published = 0
 
-    pending_result = query("SELECT COUNT(*) AS count FROM editorial_queue WHERE status='pending'")
-    pending_rows = (pending_result.get("result") or [{}])[0].get("results") or []
-    pending_queue_total = int(pending_rows[0].get("count") or 0) if pending_rows else 0
+    # Exact backlog counts are useful for manual diagnostics, not required on each scheduled poll.
+    pending_queue_total = None
+    if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+        pending_result = query("SELECT COUNT(*) AS count FROM editorial_queue WHERE status='pending'")
+        pending_rows = (pending_result.get("result") or [{}])[0].get("results") or []
+        pending_queue_total = int(pending_rows[0].get("count") or 0) if pending_rows else 0
 
     query(
         """INSERT INTO pipeline_runs (id, started_at, finished_at, status, fetched_count,
