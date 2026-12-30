@@ -56,14 +56,14 @@ async function processMessengerBacklog(env) {
       env.DB.prepare("INSERT OR IGNORE INTO story_sources (cluster_id,raw_item_id) VALUES (?,?)").bind(clusterId,item.id),
       env.DB.prepare("INSERT OR IGNORE INTO editorial_queue (id,cluster_id,status,confidence,notes,created_at,updated_at) VALUES (?,?,'pending',1,?,?,?)").bind(queueId,clusterId,JSON.stringify({route:'cloudflare-live',technical_validation:true}),item.fetched_at,item.fetched_at)
     ]);
-    const { results: linked = [] } = await env.DB.prepare("SELECT r.title,r.content,r.source_name,r.canonical_url,r.published_at,r.fetched_at FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id WHERE ss.cluster_id=?").bind(clusterId).all();
-    const names = [...new Set(linked.map(x => x.source_name).filter(Boolean))];
-    const urls = linked.filter(x => x.source_name && /^https?:\/\//i.test(x.canonical_url || '')).map(x => ({name:x.source_name,url:x.canonical_url}));
-    const best = [...linked].sort((a,b) => String(b.content || '').length - String(a.content || '').length)[0];
-    const dates = linked.map(x => x.published_at || x.fetched_at).filter(Boolean).sort();
-    const firstSeen = linked.map(x => x.fetched_at).filter(Boolean).sort()[0] || item.fetched_at;
+    // The messenger cluster contains this single raw item; reuse the selected row instead of reading it back from D1.
+    const names = item.source_name ? [item.source_name] : [];
+    const urls = item.source_name && /^https?:\/\//i.test(item.canonical_url || '') ? [{name:item.source_name,url:item.canonical_url}] : [];
+    const best = item;
+    const dates = [item.published_at || item.fetched_at].filter(Boolean);
+    const firstSeen = item.fetched_at;
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO published_feed (id,cluster_id,title,summary,body,source_names,source_urls,published_at,first_seen_at,importance,revision,status) VALUES (?,?,?,?,?,?,?,?,?,0.25,1,'published') ON CONFLICT(id) DO UPDATE SET source_names=excluded.source_names,source_urls=excluded.source_urls").bind(clusterId,clusterId,best?.title || title,String(best?.content || body).slice(0,420),best?.content || body,JSON.stringify(names),JSON.stringify(urls),dates[dates.length-1] || item.published_at || item.fetched_at,firstSeen),
+      env.DB.prepare("INSERT INTO published_feed (id,cluster_id,title,summary,body,source_names,source_urls,published_at,first_seen_at,importance,revision,status) VALUES (?,?,?,?,?,?,?,?,?,0.25,1,'published') ON CONFLICT(id) DO UPDATE SET source_names=excluded.source_names,source_urls=excluded.source_urls").bind(clusterId,clusterId,best.title || title,String(best.content || body).slice(0,420),best.content || body,JSON.stringify(names),JSON.stringify(urls),dates[dates.length-1] || item.published_at || item.fetched_at,firstSeen),
       env.DB.prepare("UPDATE editorial_queue SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(queueId),
       env.DB.prepare("UPDATE story_clusters SET status='published',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(clusterId)
     ]);
@@ -241,7 +241,16 @@ async function updateSource(request, env, id) {
 }
 
 export default {
-  async scheduled(controller, env, ctx) { ctx.waitUntil(Promise.all([processMessengerBacklog(env).catch(error => console.error("Scheduled messenger processing failed", error)), processEditorialQueue(env).catch(error => console.error("Scheduled editorial processing failed", error))])); },
+  async scheduled(controller, env, ctx) {
+    const tasks = [];
+    if (controller.cron === "*/2 * * * *") {
+      tasks.push(processMessengerBacklog(env).catch(error => console.error("Scheduled messenger processing failed", error)));
+    }
+    if (controller.cron === "*/5 * * * *") {
+      tasks.push(processEditorialQueue(env).catch(error => console.error("Scheduled editorial processing failed", error)));
+    }
+    if (tasks.length) ctx.waitUntil(Promise.all(tasks));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
