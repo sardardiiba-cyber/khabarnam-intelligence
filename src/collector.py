@@ -272,9 +272,9 @@ def parse_feed(xml_data: bytes, source: dict) -> list[dict]:
             if tag == "enclosure" and child.attrib.get("url"):
                 media.append({"url": urllib.parse.urljoin(source["url"], child.attrib["url"]),
                               "type": child.attrib.get("type", ""), "kind": "enclosure"})
-            if tag == "content" and child.attrib.get("url"):
+            if tag in {"content", "thumbnail"} and child.attrib.get("url"):
                 media.append({"url": urllib.parse.urljoin(source["url"], child.attrib["url"]),
-                              "type": child.attrib.get("type", ""), "kind": "media"})
+                              "type": child.attrib.get("type", ""), "kind": tag})
         if not link:
             for c in list(entry):
                 if c.tag.rsplit("}", 1)[-1].lower() in {"guid", "id"}:
@@ -288,7 +288,16 @@ def parse_feed(xml_data: bytes, source: dict) -> list[dict]:
                 description = " ".join(c.itertext())
             if tag in {"pubdate", "published", "updated", "date"} and not published:
                 published = clean_text(c.text)
-        item = item_from_parts(source, title, link, description, published, media)
+        # Some publishers embed their lead image directly in the RSS description
+        # rather than using media:thumbnail or an image enclosure.
+        for match in re.finditer(r"<img\\b[^>]*>", description, flags=re.I):
+            tag_html = match.group(0)
+            image_match = re.search(r"(?:src|data-src)\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]", tag_html, flags=re.I)
+            if image_match:
+                image_url = urllib.parse.urljoin(source["url"], html.unescape(image_match.group(1).strip()))
+                if image_url.startswith(("https://", "http://")):
+                    media.append({"url": image_url, "type": "image", "kind": "description-image"})
+        item = item_from_parts(source, title, link, description, published, media[:6])
         if item:
             output.append(item)
     return output
