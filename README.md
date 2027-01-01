@@ -12,15 +12,15 @@ At the latest live collector verification, 11 domestic publishers and the two us
 
 1. **Collection:** RSS/Atom support, experimental public HTML/Eitaa extraction, ETag/Last-Modified conditional requests, per-host concurrency, retry/backoff, response-size limits, and source health state.
 2. **Raw inbox:** preserves original text, publisher/discovery source identifiers, canonical URL, content hash, timestamps and media metadata.
-3. **Editorial preparation:** deterministic Persian normalization, duplicate clustering, source diversity, importance score, hashtag suggestions and media classification.
-4. **Editorial queue:** stores candidate stories for review. The engine does not auto-publish unreviewed content.
+3. **Editorial preparation:** Persian-aware normalization and paraphrase matching, duplicate clustering across separate collection runs, source diversity, importance score, hashtag suggestions and media classification. Candidate matching is limited to recent stories to control D1 reads.
+4. **Editorial queue:** publisher and selected messenger items share one editorial policy. The Worker AI quality gate may publish only clear, technically complete reports; ambiguous or incomplete items remain in the human-review queue. Messenger intake never writes directly to the public feed.
 5. **Messaging:** optional Telegram channel webhook stores channel posts and edits in a raw inbox. Other messaging adapters are not yet production-ready.
 
 ## Database and deployment
 
 Create a Cloudflare D1 database, then set the GitHub Actions secrets described below. The idempotent migration runner applies the base schema and missing migrations: `python scripts/migrate_d1.py`.
 
-The manual workflow `.github/workflows/deploy-service.yml` deploys the separate API Worker, admin panel and Telegram webhook. It does not deploy or modify the main Khabarnam PWA Worker. The `wrangler.toml` database ID is filled from the GitHub secret during deployment.
+The admin panel also exposes source last-success/failure state and recent pipeline runs through the protected `/api/admin/health` endpoint. The manual workflow `.github/workflows/deploy-service.yml` deploys the separate API Worker, admin panel and Telegram webhook. It does not deploy or modify the main Khabarnam PWA Worker. The `wrangler.toml` database ID is filled from the GitHub secret during deployment.
 
 ## GitHub Actions secrets
 

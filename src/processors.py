@@ -1,21 +1,56 @@
-"""Deterministic editorial preparation helpers; no external AI key required."""
+"""Deterministic Persian-aware editorial preparation helpers."""
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from difflib import SequenceMatcher
 from datetime import datetime, timezone
 
-ARABIC_TO_PERSIAN = str.maketrans({"ي":"ی","ك":"ک","ۀ":"ه","ة":"ه"})
+ARABIC_TO_PERSIAN = str.maketrans({"ي":"ی","ك":"ک","ۀ":"ه","ة":"ه","ؤ":"و","إ":"ا","أ":"ا"})
 URGENT_TERMS = ("فوری", "فوت", "درگذشت", "زلزله", "سیل", "انفجار", "حمله", "آتش‌سوزی", "هشدار", "تعطیلی", "لغو")
 IMPORTANT_TERMS = ("دولت", "رئیس‌جمهور", "مجلس", "بانک مرکزی", "قیمت", "بودجه", "انتخابات", "وزیر", "امنیت", "نفت")
+STOPWORDS = set("""از با به در برای که و یا را این آن یک تا بر است هستند بود شده شود می خود همچنین اما اگر پس قبل بعد امروز دیروز اعلام کرد کردند شد شده‌اند درباره گزارش خبر اخبار""".split())
+_SUFFIXES = ("ترین", "هایی", "های", "گان", "ها", "تر", "مان", "تان", "شان", "ش")
+_IRREGULAR_STEMS = {"مدارس": "مدرسه", "تعطیلی": "تعطیل", "شدند": "شد", "شدیم": "شد", "شدید": "شد"}
 
 
 def normalize_fa(value: str) -> str:
     value = (value or "").translate(ARABIC_TO_PERSIAN)
     value = re.sub(r"[\u064B-\u065F\u0670]", "", value)
-    value = re.sub(r"[ـ\u200c]+", " ", value)
-    return re.sub(r"\s+", " ", value).strip().lower()
+    value = value.replace("\u200c", " ").replace("ـ", "")
+    value = re.sub(r"[\u200e\u200f\ufeff]", "", value)
+    value = re.sub(r"\s+", " ", value).strip().lower()
+    return value
+
+
+def _tokens(value: str) -> list[str]:
+    value = normalize_fa(value)
+    words = re.findall(r"[a-z0-9آ-ی]+", value)
+    result = []
+    for word in words:
+        if len(word) < 2 or word in STOPWORDS:
+            continue
+        stem = _IRREGULAR_STEMS.get(word, word)
+        for suffix in _SUFFIXES:
+            if len(stem) - len(suffix) >= 3 and stem.endswith(suffix):
+                stem = stem[:-len(suffix)]
+                break
+        if stem and stem not in STOPWORDS:
+            result.append(stem)
+    return result
+
+
+def _jaccard(left: set[str], right: set[str]) -> float:
+    union = left | right
+    return len(left & right) / len(union) if union else 0.0
+
+
+def _char_ngrams(value: str, size: int = 3) -> set[str]:
+    compact = re.sub(r"\s+", "", normalize_fa(value))
+    if len(compact) < size:
+        return {compact} if compact else set()
+    return {compact[i:i + size] for i in range(len(compact) - size + 1)}
 
 
 def plain_text(value: str) -> str:
@@ -26,7 +61,6 @@ def plain_text(value: str) -> str:
 
 
 def media_kinds(media_json: str | list | None) -> list[str]:
-    import json
     if isinstance(media_json, str):
         try:
             media = json.loads(media_json or "[]")
@@ -96,8 +130,6 @@ def is_non_news_item(title: str, url: str = "", content: str = "") -> bool:
     from urllib.parse import unquote, urlsplit
     segments = [re.sub(r"[-_]+", " ", x).strip() for x in unquote(urlsplit(url).path).casefold().split("/") if x]
     blocked = {"car", "cars", "automobile", "auto", "mobile", "mobiles", "phone", "phones", "horoscope", "fortune", "entertainment", "classifieds", "shop", "store", "خودرو", "خودروها", "گوشی", "موبایل", "تلفن همراه", "فال", "سرگرمی", "آگهی", "نیازمندی", "فروشگاه"}
-    # Do not discard actual reports merely because they live in a car/mobile
-    # section; only reject the category landing URL itself.
     return bool(segments and segments[-1] in blocked)
 
 
@@ -106,15 +138,25 @@ def duplicate_similarity(a: dict, b: dict) -> float:
         return 1.0
     if a.get("content_hash") and a.get("content_hash") == b.get("content_hash"):
         return 1.0
-    left = normalize_fa(a.get("title", ""))
-    right = normalize_fa(b.get("title", ""))
-    if not left or not right:
+    left, right = str(a.get("title", "")), str(b.get("title", ""))
+    lt, rt = set(_tokens(left)), set(_tokens(right))
+    if not lt or not rt:
         return 0.0
-    return SequenceMatcher(None, left, right).ratio()
+    token_score = _jaccard(lt, rt)
+    char_score = _jaccard(_char_ngrams(left), _char_ngrams(right))
+    sequence_score = SequenceMatcher(None, normalize_fa(left), normalize_fa(right)).ratio()
+    shared = len(lt & rt)
+    # Persian morphology and word-order changes often defeat raw character matching.
+    # Require meaningful lexical overlap unless the titles are near-identical.
+    if sequence_score >= 0.84:
+        return sequence_score
+    if shared < 2:
+        return min(sequence_score, char_score * 0.8)
+    return min(1.0, 0.58 * token_score + 0.27 * char_score + 0.15 * sequence_score)
 
 
-def cluster_duplicates(items: list[dict], threshold: float = 0.88) -> list[list[dict]]:
-    """Greedy title/url clustering; keeps every source record in its story cluster."""
+def cluster_duplicates(items: list[dict], threshold: float = 0.56) -> list[list[dict]]:
+    """Greedy Persian-aware clustering using URL/hash and lexical/character similarity."""
     clusters: list[list[dict]] = []
     for item in items:
         match = None
