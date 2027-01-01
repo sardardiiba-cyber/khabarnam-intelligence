@@ -70,6 +70,14 @@ th,td{text-align:right;padding:10px;border-bottom:1px solid #e5eaf0;vertical-ali
   </div>
 </section>
 <section class="panel">
+  <h2>سلامت منابع و سابقه اجرا</h2>
+  <button id="health-load" class="secondary">به‌روزرسانی وضعیت</button>
+  <h3>وضعیت دریافت منابع</h3>
+  <div class="table-wrap"><table><thead><tr><th>منبع</th><th>فعال</th><th>آخرین بررسی موفق</th><th>خطاهای متوالی</th><th>تعلیق تا</th></tr></thead><tbody id="health-sources"></tbody></table></div>
+  <h3>۲۰ اجرای اخیر</h3>
+  <div class="table-wrap"><table><thead><tr><th>زمان</th><th>وضعیت</th><th>دریافت</th><th>ذخیره</th><th>خطا</th></tr></thead><tbody id="health-runs"></tbody></table></div>
+</section>
+<section class="panel">
   <h2>صف انتشار / بررسی خبرها</h2>
   <p class="muted">این صف فعلاً ابزار بازبینی و انتشار دستی است. سیاست نهایی خبرنام، گردآوری بی‌طرفانه و انتشار خودکار پس از کنترل‌های فنی است؛ اتصال عامل هوشمند و انتشار خودکار هنوز در حال تکمیل است.</p>
   <div class="table-wrap">
@@ -115,8 +123,27 @@ function renderQueue(items){
   actions.append(publish,reject);tr.append(actions);body.append(tr);
  }
 }
-async function load(){try{const data=await api("/api/admin/sources");sources=data.sources||[];render();const q=await api("/api/admin/queue");renderQueue(q.queue||[]);say("فهرست منابع و صف بررسی به‌روزرسانی شد.");}catch(e){say(e.message,true)}}
-$("load").addEventListener("click",load);
+function renderHealth(data){
+ const sourceBody=$("health-sources");sourceBody.replaceChildren();
+ for(const s of data.sources||[]){
+  const tr=document.createElement("tr");
+  for(const value of [s.name,(s.enabled?"فعال":"غیرفعال"),s.last_success_at||"هنوز موفق نبوده",String(s.consecutive_failures||0),s.disabled_until||"—"]){
+   const td=document.createElement("td");td.textContent=value;tr.append(td);
+  }
+  sourceBody.append(tr);
+ }
+ const runBody=$("health-runs");runBody.replaceChildren();
+ for(const r of data.runs||[]){
+  const tr=document.createElement("tr");
+  for(const value of [r.finished_at||r.started_at||"—",r.status,String(r.fetched_count||0),String(r.inserted_count||0),String(r.error_count||0)]){
+   const td=document.createElement("td");td.textContent=value;tr.append(td);
+  }
+  runBody.append(tr);
+ }
+}
+async function loadHealth(){try{const h=await api("/api/admin/health");renderHealth(h);say("وضعیت منابع و اجراها به‌روزرسانی شد.");}catch(e){say(e.message,true)}}
+async function load(){try{const data=await api("/api/admin/sources");sources=data.sources||[];render();const q=await api("/api/admin/queue");renderQueue(q.queue||[]);const h=await api("/api/admin/health");renderHealth(h);say("فهرست منابع، سلامت و صف بررسی به‌روزرسانی شد.");}catch(e){say(e.message,true)}}
+$("load").addEventListener("click",load);\n$("health-load").addEventListener("click",loadHealth);
 $("source-form").addEventListener("submit",async e=>{
  e.preventDefault();const f=new FormData(e.currentTarget);
  const body={name:f.get("name"),kind:f.get("kind"),category:f.get("category"),adapter:f.get("adapter"),endpoint:f.get("endpoint"),verified:f.get("verified")==="yes"};
