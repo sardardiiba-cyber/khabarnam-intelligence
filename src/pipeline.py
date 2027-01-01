@@ -162,6 +162,7 @@ def main() -> int:
                 min(0.99, 0.55 + 0.10 * max(0, editorial["source_count"] - 1)),
                 json.dumps(notes, ensure_ascii=False), now, now,
             ])
+            active_queue[cluster_id] = "pending"
         else:
             # Keep the existing queue row and let its publish step read all linked sources.
             pass
@@ -189,9 +190,6 @@ def main() -> int:
         "editorial_queue", "id, cluster_id, confidence, notes, created_at, updated_at, status",
         queue_rows, "(?, ?, ?, ?, ?, ?, 'pending')", 15,
     )
-    if best_id if False else False:
-        pass
-
     # Touch matched clusters once per run; no source rows or queue rows are rewritten.
     matched_ids = sorted({row[0] for row in story_source_rows if row[0] not in {x[0] for x in cluster_rows}})
     for offset in range(0, len(matched_ids), 40):
