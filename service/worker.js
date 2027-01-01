@@ -78,7 +78,19 @@ async function processEditorialQueue(env) {
 async function feed(request, env) {
  const url=new URL(request.url),limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")||50))),before=url.searchParams.get("before"),kind=url.searchParams.get("kind")||"news";
  const messengerFilter=kind==="messenger"?"AND EXISTS (SELECT 1 FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id JOIN sources s ON s.id=r.source_id WHERE ss.cluster_id=published_feed.cluster_id AND s.kind='messenger-channel' AND s.enabled=1)":"AND NOT EXISTS (SELECT 1 FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id JOIN sources s ON s.id=r.source_id WHERE ss.cluster_id=published_feed.cluster_id AND s.kind='messenger-channel')";
- const sql="SELECT id,title,summary,body,source_names,source_urls,published_at,first_seen_at,importance,revision FROM published_feed WHERE status='published' "+messengerFilter+(before?" AND published_at < ? ":" ")+"ORDER BY published_at DESC LIMIT ?";
+ const sql="SELECT id,title,summary,body,source_names,source_urls,published_at,first_seen_at,importance,revision,"+
+  "(SELECT json_extract(media.value,'$.url') FROM story_sources ss JOIN raw_items r ON r.id=ss.raw_item_id "+
+  "JOIN json_each(CASE WHEN json_valid(r.media_json) THEN r.media_json ELSE '[]' END) media "+
+  "WHERE ss.cluster_id=published_feed.cluster_id AND ("+
+  "lower(COALESCE(json_extract(media.value,'$.type'),'')) LIKE 'image/%' OR "+
+  "lower(COALESCE(json_extract(media.value,'$.url'),'')) LIKE '%.jpg%' OR "+
+  "lower(COALESCE(json_extract(media.value,'$.url'),'')) LIKE '%.jpeg%' OR "+
+  "lower(COALESCE(json_extract(media.value,'$.url'),'')) LIKE '%.png%' OR "+
+  "lower(COALESCE(json_extract(media.value,'$.url'),'')) LIKE '%.webp%' OR "+
+  "lower(COALESCE(json_extract(media.value,'$.url'),'')) LIKE '%.gif%' OR "+
+  "lower(COALESCE(json_extract(media.value,'$.url'),'')) LIKE '%.avif%') "+
+  "ORDER BY CASE WHEN json_extract(media.value,'$.kind')='thumbnail' THEN 0 ELSE 1 END LIMIT 1) AS image_url "+
+  "FROM published_feed WHERE status='published' "+messengerFilter+(before?" AND published_at < ? ":" ")+"ORDER BY published_at DESC LIMIT ?";
  const stmt=env.DB.prepare(sql),bound=before?stmt.bind(before,limit+1):stmt.bind(limit+1),{results=[]}=await bound.all();
  const hasMore=results.length>limit,window=results.slice(0,limit),buckets=new Map();
  for(const row of window){let names=[],sourceUrls=[];try{names=JSON.parse(row.source_names||"[]");}catch{}try{sourceUrls=JSON.parse(row.source_urls||"[]");}catch{}const key=names[0]||"unknown";if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push({...row,source_names:names,source_urls:sourceUrls});}
