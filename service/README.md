@@ -21,6 +21,7 @@ Run the manual GitHub Actions workflow **Deploy intelligence service** after cre
 - `GET /api/admin/sources`: list source registry (Bearer token required).
 - `POST /api/admin/sources`: add source (Bearer token required).
 - `GET /api/admin/queue`: list pending editorial items (Bearer token required).
+- `GET /api/admin/health`: source last-success/failure state and the 20 most recent collector/editorial runs (Bearer token required).
 - `POST /api/admin/queue/:id/publish`: approve and publish one queue item (Bearer token required).
 - `POST /api/admin/queue/:id/reject`: reject one queue item (Bearer token required).
 - `PATCH /api/admin/sources/:id`: update verification/enabled state (Bearer token required).
@@ -29,4 +30,4 @@ Sources cannot be enabled unless they have an endpoint and are marked verified. 
 
 ## Publication boundary
 
-Only rows already present in `published_feed` with `status='published'` are returned by the public feed. The editorial pipeline only creates review-queue records; it does not publish automatically. A manager must explicitly approve a pending item in the admin panel.
+Only rows already present in `published_feed` with `status='published'` are returned by the public feed. All publisher and messenger items enter the same editorial queue. The Worker AI quality gate may publish only clear, technically complete news reports; ambiguous or incomplete items move to `needs-review` for a manager. Messenger posts are never published directly from the ingestion path.
