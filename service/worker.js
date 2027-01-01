@@ -240,7 +240,8 @@ export default {
     try {
       if (url.pathname === "/webhooks/telegram" && request.method === "POST") { const response = await telegramWebhook.fetch(request, env); if (response.ok && ctx) ctx.waitUntil(processMessengerBacklog(env).catch(error => console.error("Messenger processing failed", error))); return response; }
       if (url.pathname === "/api/feed" && request.method === "GET") return await feed(request, env);
-      if (url.pathname === "/api/admin/sources") return await adminSources(request, env);\n      if (url.pathname === "/api/admin/health" && request.method === "GET") return await adminHealth(request, env);
+      if (url.pathname === "/api/admin/sources") return await adminSources(request, env);
+      if (url.pathname === "/api/admin/health" && request.method === "GET") return await adminHealth(request, env);
       if (url.pathname === "/api/admin/queue" && request.method === "GET") return await adminQueue(request, env);
       const queueMatch = url.pathname.match(/^\/api\/admin\/queue\/([a-z0-9-]+)\/(publish|reject)$/);
       if (queueMatch && request.method === "POST") return await reviewQueueItem(request, env, queueMatch[1], queueMatch[2]);
