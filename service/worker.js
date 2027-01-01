@@ -24,8 +24,8 @@ async function processMessengerBacklog(env) {
   let queued = 0, skipped = 0;
   for (const item of results) {
     const title = String(item.title || '').trim(), body = String(item.content || '').trim(), url = String(item.canonical_url || '');
-    if (title.length < 8 || body.length < 30 || !/^https?:\\/\\//i.test(url) ||
-        /(?:^|\\/)(?:category|tag|archive|search|shop|store|classifieds|horoscope|fortune)(?:\\/|$)/i.test(url) ||
+    if (title.length < 8 || body.length < 30 || !/^https?:\/\//i.test(url) ||
+        /(?:^|\/)(?:category|tag|archive|search|shop|store|classifieds|horoscope|fortune)(?:\/|$)/i.test(url) ||
         /(?:فال|طالع‌بینی|نیازمندی|آگهی فروش|فروشگاه اینترنتی)/i.test(title)) {
       await env.DB.prepare("INSERT OR IGNORE INTO excluded_items (raw_item_id,reason,created_at) VALUES (?, 'messenger-technical-filter', CURRENT_TIMESTAMP)").bind(item.id).run();
       skipped++;
