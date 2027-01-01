@@ -47,5 +47,33 @@ class ProcessorTests(unittest.TestCase):
         self.assertEqual(record["status"], "pending-editorial-review")
 
 
+    def test_arabic_persian_variants_and_zwnj_normalize(self):
+        self.assertEqual(normalize_fa("مي‌گويد كاهش"), "می گوید کاهش")
+
+    def test_reordered_market_headlines_match(self):
+        a = {"title": "افزایش قیمت دلار در بازار امروز"}
+        b = {"title": "قیمت دلار امروز در بازار افزایش یافت"}
+        self.assertGreaterEqual(duplicate_similarity(a, b), 0.56)
+
+    def test_persian_paraphrase_with_morphology_matches(self):
+        a = {"title": "زلزله در تهران؛ مدارس تعطیل شدند"}
+        b = {"title": "تعطیلی مدارس تهران پس از وقوع زلزله"}
+        self.assertGreaterEqual(duplicate_similarity(a, b), 0.56)
+
+    def test_unrelated_headlines_do_not_match(self):
+        a = {"title": "زلزله در تهران؛ مدارس تعطیل شدند"}
+        b = {"title": "قیمت دلار امروز در بازار افزایش یافت"}
+        self.assertLess(duplicate_similarity(a, b), 0.56)
+
+    def test_cluster_duplicates_keeps_distinct_stories_separate(self):
+        items = [
+            {"id": "1", "title": "زلزله در تهران؛ مدارس تعطیل شدند"},
+            {"id": "2", "title": "تعطیلی مدارس تهران پس از وقوع زلزله"},
+            {"id": "3", "title": "قیمت دلار امروز در بازار افزایش یافت"},
+        ]
+        groups = cluster_duplicates(items)
+        self.assertEqual(sorted(len(group) for group in groups), [1, 2])
+
+
 if __name__ == "__main__":
     unittest.main()
