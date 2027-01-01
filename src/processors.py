@@ -12,6 +12,7 @@ URGENT_TERMS = ("فوری", "فوت", "درگذشت", "زلزله", "سیل", "�
 IMPORTANT_TERMS = ("دولت", "رئیس‌جمهور", "مجلس", "بانک مرکزی", "قیمت", "بودجه", "انتخابات", "وزیر", "امنیت", "نفت")
 STOPWORDS = set("""از با به در برای که و یا را این آن یک تا بر است هستند بود شده شود می خود همچنین اما اگر پس قبل بعد امروز دیروز اعلام کرد کردند شد شده‌اند درباره گزارش خبر اخبار""".split())
 _SUFFIXES = ("ترین", "هایی", "های", "گان", "ها", "تر", "مان", "تان", "شان", "ش")
+_IRREGULAR_STEMS = {"مدارس": "مدرسه", "تعطیلی": "تعطیل", "شدند": "شد", "شدیم": "شد", "شدید": "شد"}
 
 
 def normalize_fa(value: str) -> str:
@@ -30,7 +31,7 @@ def _tokens(value: str) -> list[str]:
     for word in words:
         if len(word) < 2 or word in STOPWORDS:
             continue
-        stem = word
+        stem = _IRREGULAR_STEMS.get(word, word)
         for suffix in _SUFFIXES:
             if len(stem) - len(suffix) >= 3 and stem.endswith(suffix):
                 stem = stem[:-len(suffix)]
